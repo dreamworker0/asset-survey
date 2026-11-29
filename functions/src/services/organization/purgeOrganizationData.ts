@@ -35,7 +35,8 @@ const DELETE_PAGE = 400;
  * 기록류 → 사용자 순이다. 재물·공간·조사 컬렉션을 만들면 여기에 먼저 추가한다
  * (빠뜨리면 해지 기관의 데이터가 파기되지 않고 남는다).
  */
-const ORG_SCOPED: ReadonlyArray<readonly [collection: string, field: string]> = [
+/** 기관 필드로 묶인 컬렉션 — 에뮬레이터 테스트가 자기 목록과 대조한다(어느 쪽이 빠져도 실패) */
+export const ORG_SCOPED: ReadonlyArray<readonly [collection: string, field: string]> = [
     ["notifications", "organizationId"],
     ["feedbacks", "organizationId"],
     // 조사 쪽 — 반영 목록·이력·제출·스캔 → 대상 → 회차 순(모두 회차를 가리킨다)
