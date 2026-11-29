@@ -44,14 +44,14 @@ const PROCESSORS: {
         name: 'Google LLC (Firebase)',
         country: '미국',
         task: '이용자 인증, 데이터베이스·파일 저장, 웹 호스팅, 푸시 알림 발송, 서비스 이용 통계 분석',
-        items: '이메일 주소, 이름, 전화번호, 재물조사 기록(스캔·제출·승인한 계정과 시각), 증빙서류 사본, 푸시 알림 토큰, 접속 기기·이용 기록',
+        items: '이메일 주소, 이름, 전화번호, 재물조사 기록(스캔·제출·승인한 계정과 시각, 결과 보고서에 고정한 이름), 증빙서류 사본, 푸시 알림 토큰, 접속 기기·이용 기록',
         contact: 'https://support.google.com/policies/troubleshooter/7575787',
     },
     {
         name: 'Google LLC (Gemini API)',
         country: '미국',
-        task: '비영리 증빙서류 유형 자동 판별, 문의 답변 초안 생성, 도움말 질문에 대한 답변 생성(질문 글만 전송)',
-        items: '비영리 증빙서류 이미지, 문의 내용 및 첨부 이미지, 도움말 질문 글',
+        task: '비영리 증빙서류 유형 자동 판별, 도움말 질문에 대한 답변 생성(질문 글만 전송)',
+        items: '비영리 증빙서류 이미지, 도움말 질문 글',
         contact: 'https://support.google.com/policies/troubleshooter/7575787',
     },
     {
@@ -196,7 +196,7 @@ export default function PrivacyPage() {
                                 <ul className="list-disc list-inside space-y-1 ml-2">
                                     <li>로그인 시 접속 계정·접속 일시·접속지 IP 주소·접속 환경(브라우저·운영체제 종류)</li>
                                     <li>직원 정보 등 개인정보에 해당하는 항목을 변경한 경우 그 계정·일시·변경한 항목명</li>
-                                    <li>개인정보가 담긴 자료(접속기록, 제출·승인한 사람 이름이 담긴 재물조사 결과 보고서)를 내려받은 경우 그 계정·일시·형식·건수</li>
+                                    <li>개인정보가 담긴 자료(접속기록, 조사에 참여한 사람 이름이 담긴 재물조사 결과 보고서)를 내려받은 경우 그 계정·일시·형식·건수</li>
                                 </ul>
                                 <p className="text-xs text-surface-600 dark:text-surface-400">
                                     「개인정보의 안전성 확보조치 기준」 제16조에 따라 <strong>법령상 반드시 보관해야 하는 기록</strong>으로,
@@ -247,9 +247,9 @@ export default function PrivacyPage() {
                             </div>
 
                             <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 dark:bg-amber-900/20 dark:border-amber-800">
-                                <p className="font-medium text-amber-800 dark:text-amber-300 mb-2">💬 문의 답변</p>
+                                <p className="font-medium text-amber-800 dark:text-amber-300 mb-2">💬 문의와 AI 도움말</p>
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-amber-700 dark:text-amber-400 text-xs">
-                                    <li>서비스 내 문의·의견의 답변 초안 작성에 AI(Google Gemini API)가 사용되며, 문의 내용과 첨부 이미지가 전달됩니다.</li>
+                                    <li>서비스 내 문의·의견은 시스템 관리자가 직접 읽고 답하며, <strong>AI에 전달하지 않습니다</strong>.</li>
                                     <li>앱 안 도움말의 'AI에게 묻기'는 이용자가 적은 <strong>질문 글만</strong> AI(Google Gemini API)에 보내 도움말 내용 안에서 답변을 만듭니다. 이름·계정 정보는 함께 보내지 않으며, 질문 글은 서비스에 따로 저장하지 않습니다. 질문에 이름·전화번호 같은 개인정보를 적지 말아 주십시오.</li>
                                     <li>재물 대장·재물조사 기록은 AI에 전달하지 않습니다. 엑셀 대장은 이용자의 브라우저에서 읽으며 원본 파일은 서버로 보내지 않습니다.</li>
                                 </ul>
@@ -297,7 +297,7 @@ export default function PrivacyPage() {
                                     <li>재물 대장을 가져올 때 <strong>사람 이름이 든 열(현 사용자·운영담당자 등)은 가져오지 않습니다</strong>.</li>
                                     <li>스캔·제출·승인 기록에는 그 일을 한 계정과 시각이 남습니다(조사 결과의 책임 추적용).</li>
                                     <li>조사 기간이 아니어도 라벨 QR을 찍어 재물을 열면 그 재물의 <strong>마지막 확인(계정·시각)</strong>이 재물마다 한 건 남습니다(오래 확인하지 못한 재물을 찾는 용도). 새로 찍으면 이전 확인은 덮어씁니다.</li>
-                                    <li>결과 보고서에는 <strong>제출·승인한 사람의 이름만</strong> 담고, 누가 찍었는지는 담지 않습니다.</li>
+                                    <li>결과 보고서에는 그 회차에서 <strong>조사 시작·제출·승인·반려·마감·희망이음 반영 완료 체크를 한 사람의 이름</strong>이 담기고, 누가 찍었는지는 담지 않습니다. 나중에 퇴사하거나 이름이 바뀌어도 보고서가 달라지지 않도록, 마감할 때 그때까지 나온 이름(마감한 사람 포함)을 회차 기록에 함께 보관합니다(이름을 등록하지 않은 계정은 이메일 주소). 이 기록은 기관을 삭제할 때 함께 파기됩니다.</li>
                                     <li>재물 금액은 기관 관리자만 볼 수 있습니다.</li>
                                     <li>재물 사진은 기관 관리자가 물건을 알아보려고 올리는 사진입니다. <strong>사람이 찍히지 않게</strong> 물건만 찍어 주세요. 같은 기관 구성원이 볼 수 있고, 기관을 삭제하면 함께 파기됩니다.</li>
                                     <li>조사 중 파손·라벨 훼손 등을 보여 주려고 찍은 <strong>현장 사진</strong>도 같은 기준입니다 — 스캔 기록에 붙고, 올린 계정이 남으며, 결과 보고서에 실립니다.</li>
@@ -428,7 +428,7 @@ export default function PrivacyPage() {
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-primary-700 dark:text-primary-400 text-xs">
                                     <li>제12조의 개인정보 보호책임자 또는 서비스 내 피드백 기능으로 국외 이전 거부를 요청할 수 있습니다.</li>
                                     <li>
-                                        <strong>이용하지 않으면 이전되지 않는 항목</strong> — 문의 답변 초안(문의를 남기지 않으면 발생하지 않음).
+                                        <strong>이용하지 않으면 이전되지 않는 항목</strong> — 앱 안 도움말의 'AI에게 묻기' 질문 글(묻지 않으면 발생하지 않음).
                                     </li>
                                     <li>
                                         <strong>개별 거부가 불가한 항목</strong> — 인증·데이터 저장(Firebase)과 안내 메일 발송(Gmail)은 서비스 제공과 장애 대응에 필수적입니다.
