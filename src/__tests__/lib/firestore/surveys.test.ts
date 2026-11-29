@@ -42,7 +42,7 @@ import {
     groupTargets, findOversizedTarget, MAX_TARGETS_PER_SPACE, startSurvey, saveScan, peekScan, subscribeSpaceScans, submitSpace, reviewSpace, closeSurvey, setSyncTaskDone,
     getSurveys, getSurvey, getOpenSurvey, getSurveyTargets, getScans, getSubmissions, getSyncTasks, getSurveyEvents,
     subscribeSurveyStatus, subscribeSurveyScans, subscribeSubmissions, subscribeSubmission,
-    updateScanCondition, deleteScan, beginClosing, cancelClosing,
+    updateScanCondition, deleteScan, beginClosing, cancelClosing, pickOpenSurvey,
 } from '../../../lib/firestore/surveys';
 import type { Asset } from '../../../types/asset';
 
@@ -253,6 +253,16 @@ describe('조회 — 기관으로 거른다', () => {
         for (const [f, op, v] of conds) expect(lastWheres()).toContainEqual({ f, op, v });
     });
 
+    it('getOpenSurvey — 둘 이상이면 먼저 시작한 회차, fromServer면 서버에서 읽는다(2026-11-29)', async () => {
+        const ts = (ms: number) => ({ toMillis: () => ms });
+        vi.mocked(fs.getDocsFromServer).mockResolvedValueOnce(docsOf([
+            { id: 'sv-new', status: 'open', createdAt: ts(2000) }, { id: 'sv-old', status: 'closing', createdAt: ts(1000) },
+        ]) as never);
+        expect(await getOpenSurvey('org-A', { fromServer: true })).toMatchObject({ id: 'sv-old' });
+        expect(fs.getDocs).not.toHaveBeenCalled();
+        expect(fs.limit).not.toHaveBeenCalled(); // 한 건만 가져오면 사람마다 다른 회차를 볼 수 있었다
+    });
+
     it('getOpenSurvey — 열린 회차와 마감 중 회차를 함께 찾고, 없으면 null', async () => {
         vi.mocked(fs.getDocs).mockResolvedValueOnce(docsOf([{ id: 'sv1', status: 'closing' }]) as never);
         expect(await getOpenSurvey('org-A')).toEqual({ id: 'sv1', status: 'closing' });
@@ -381,5 +391,24 @@ describe('마감 시작·취소 (2026-11-24 마감 동시성)', () => {
         await expect(cancelClosing('sv1')).rejects.toBe(err);
         expect(captureError).toHaveBeenCalledWith(err, { context: 'beginClosing', surveyId: 'sv1' });
         expect(captureError).toHaveBeenCalledWith(err, { context: 'cancelClosing', surveyId: 'sv1' });
+    });
+});
+
+describe('pickOpenSurvey (2026-11-29)', () => {
+    const ts = (ms: number) => ({ toMillis: () => ms });
+    it('닫힌 회차는 빼고 먼저 시작한 회차를 고른다', () => {
+        expect(pickOpenSurvey([
+            { id: 'a', status: 'open', createdAt: ts(3000) },
+            { id: 'b', status: 'closing', createdAt: ts(2000) },
+            { id: 'c', status: 'closed', createdAt: ts(1000) },
+        ] as never)).toMatchObject({ id: 'b' });
+    });
+    it('아직 서버 시각이 없는(방금 만든) 회차는 가장 나중으로 본다, 시각이 같으면 ID 순', () => {
+        expect(pickOpenSurvey([{ id: 'z', status: 'open' }, { id: 'y', status: 'open', createdAt: ts(1) }] as never)).toMatchObject({ id: 'y' });
+        expect(pickOpenSurvey([{ id: 'q', status: 'open', createdAt: ts(5) }, { id: 'p', status: 'open', createdAt: ts(5) }] as never)).toMatchObject({ id: 'p' });
+    });
+    it('Date도 시각으로 본다, 열린 회차가 없으면 null', () => {
+        expect(pickOpenSurvey([{ id: 'n', status: 'open', createdAt: new Date(9) }, { id: 'm', status: 'open', createdAt: new Date(3) }] as never)).toMatchObject({ id: 'm' });
+        expect(pickOpenSurvey([{ id: 'c', status: 'closed' }] as never)).toBeNull();
     });
 });

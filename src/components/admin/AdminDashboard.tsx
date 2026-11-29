@@ -252,7 +252,7 @@ export default function AdminDashboard() {
                     </section>
 
                     <details className="glass-card p-4 group">
-                        <summary className="flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden min-h-[40px] text-sm font-semibold text-surface-700 dark:text-surface-300">
+                        <summary className="flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden min-h-[48px] text-sm font-semibold text-surface-700 dark:text-surface-300">
                             <span>초기 설정 순서 보기 (이렇게 시작하세요)</span>
                             <span aria-hidden="true" className="text-surface-400 dark:text-surface-500 group-open:rotate-90 transition-transform">▸</span>
                         </summary>

@@ -23,6 +23,8 @@ vi.mock('../../lib/firestore', async () => {
         reviewSpace: vi.fn(), closeSurvey: vi.fn(), getBuildings: vi.fn(async () => []),
         beginClosing: vi.fn(), cancelClosing: vi.fn(), getScans: vi.fn(async () => []), getSubmissions: vi.fn(async () => []),
         getSurveyEvents: vi.fn(async () => []),
+        // 시작 직전 서버 재확인(기본: 열린 회차 없음)과 회차 고르기 규칙(실물)
+        getOpenSurvey: vi.fn(async () => null), pickOpenSurvey: real.pickOpenSurvey,
     };
 });
 vi.mock('../../lib/firebase', () => ({ db: {}, auth: { currentUser: null } }));
@@ -69,6 +71,33 @@ describe('useSurveyAdmin', () => {
             orgId: 'org-A', spaceIds: ['sp-1', 'sp-2'], includesUnassigned: true, mode: 'solo',
         }));
         expect(result.current.form).toBeNull();
+    });
+
+    // 두 관리자가 거의 동시에 시작하면 진행 중 회차가 둘이 될 수 있었다(2026-11-29)
+    it('확인창을 연 사이 다른 관리자가 시작했으면(서버 재확인) 시작하지 않고 알린다', async () => {
+        const { result } = renderHook(() => useSurveyAdmin());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        await act(async () => { await result.current.openForm(); });
+        confirm.mockResolvedValueOnce(true);
+        vi.mocked(fs.getOpenSurvey).mockResolvedValueOnce({ id: 'sv-other', status: 'open' } as never);
+        await act(async () => { await result.current.start(); });
+        expect(fs.getOpenSurvey).toHaveBeenCalledWith('org-A', { fromServer: true });
+        expect(fs.startSurvey).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenCalledWith(expect.stringContaining('다른 관리자가 방금 조사를 시작했습니다'), 'error');
+        expect(result.current.form).toBeNull();
+    });
+
+    it('진행 중 회차가 둘이면 먼저 시작한 회차를 연다(직원 화면과 같은 규칙)', async () => {
+        const ts = (ms: number) => ({ toMillis: () => ms });
+        vi.mocked(fs.getSurveys).mockResolvedValue([
+            { id: 'sv-new', status: 'open', organizationId: 'org-A', createdAt: ts(2000) },
+            { id: 'sv-old', status: 'open', organizationId: 'org-A', createdAt: ts(1000) },
+            { id: 'sv-done', status: 'closed', organizationId: 'org-A', createdAt: ts(500) },
+        ] as never);
+        vi.mocked(fs.getSurveyTargets).mockResolvedValue([]);
+        const { result } = renderHook(() => useSurveyAdmin());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.open?.id).toBe('sv-old');
     });
 
     it('진행 중 회차가 있으면 새로 시작하지 않는다', async () => {

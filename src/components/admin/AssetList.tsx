@@ -171,9 +171,12 @@ export default function AssetList() {
                                 <table className="w-full text-sm">
                                     <thead className="text-left text-surface-600 dark:text-surface-400 border-b border-surface-100 dark:border-surface-700">
                                         <tr>
-                                            <th className="p-3 w-10">
-                                                <input type="checkbox" className="w-5 h-5 accent-primary-600" aria-label="이 화면의 재물 모두 고르기" checked={allVisibleSelected}
-                                                    onChange={() => al.setMany(al.visible.map((a) => a.id), !allVisibleSelected)} />
+                                            <th className="p-0 w-12">
+                                                {/* 상자만 누르기엔 작아 칸 전체(48px)를 라벨로 감싼다 — 태블릿 가로 화면에서도 보인다(D16) */}
+                                                <label className="w-12 h-12 flex items-center justify-center cursor-pointer">
+                                                    <input type="checkbox" className="w-5 h-5 accent-primary-600" aria-label="이 화면의 재물 모두 고르기" checked={allVisibleSelected}
+                                                        onChange={() => al.setMany(al.visible.map((a) => a.id), !allVisibleSelected)} />
+                                                </label>
                                             </th>
                                             <th className="p-3 font-medium whitespace-nowrap">자산코드</th>
                                             <th className="p-3 font-medium whitespace-nowrap">품명</th>
@@ -188,8 +191,10 @@ export default function AssetList() {
                                     <tbody className="divide-y divide-surface-100 dark:divide-surface-700">
                                         {al.visible.map((a) => (
                                             <tr key={a.id} className="hover:bg-surface-50 dark:hover:bg-surface-800/60">
-                                                <td className="p-3">
-                                                    <input type="checkbox" className="w-5 h-5 accent-primary-600" aria-label={`${a.code} 고르기`} checked={al.selected.has(a.id)} onChange={() => al.toggle(a.id)} />
+                                                <td className="p-0">
+                                                    <label className="w-12 h-12 flex items-center justify-center cursor-pointer">
+                                                        <input type="checkbox" className="w-5 h-5 accent-primary-600" aria-label={`${a.code} 고르기`} checked={al.selected.has(a.id)} onChange={() => al.toggle(a.id)} />
+                                                    </label>
                                                 </td>
                                                 <td className="p-3 font-mono whitespace-nowrap">
                                                     <Link to={detailPath(a)} className="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-2 decoration-primary-300 hover:decoration-primary-700">{a.code}</Link>
