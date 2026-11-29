@@ -73,8 +73,8 @@ Storage Rules도 같은 절차를 사용한다. `master` 반영 후 Deploy 워�
 - [ ] `npx tsc --noEmit` 타입 체크 통과
 - [ ] Firestore/Storage Rules 변경 시 → Rules 테스트 통과 확인
 
-> **💡 Tip**: 배포는 `master` 반영 후 CI Deploy 워크플로만 사용합니다. 셀프호스터는
-> [셀프호스팅 가이드](docs/SELF_HOSTING.md)의 별도 절차를 따릅니다.
+> **💡 Tip**: 배포는 `master` 반영 후 CI Deploy 워크플로만 사용합니다. 운영 Firebase에 접근하지 않는
+> 외부 참여자는 에뮬레이터만으로 개발합니다 → [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 

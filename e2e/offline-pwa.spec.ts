@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('오프라인 큐잉 & PWA', () => {
-    // 오프라인 배너·큐잉·재접속 동기화 시나리오는 인증 세션 위에서 실계약을 검증하는
-    // e2e/authed-offlineSync.spec.ts(에뮬레이터 E2E, CI 게이트)로 이관 완료.
     // 이 파일은 비인증 스모크로 SW 등록·manifest만 검증한다.
+    // 오프라인 배너·큐잉·재접속 동기화를 인증 세션 위에서 끝까지 확인하는 E2E는 아직 없다(2026-11-29 확인 —
+    // 예전 주석이 가리키던 authed-offlineSync.spec.ts는 이 저장소에 없다). 그 흐름은 단위 테스트(syncQueue·
+    // syncFailureNotice)와 시범운영안내 실기기 점검 E~I가 맡는다.
 
     test('서비스 워커가 등록·활성화된다', async ({ page }) => {
         // SW는 프로덕션 빌드에만 있다. vite.config.js의 VitePWA에 devOptions가 없어 개발 서버

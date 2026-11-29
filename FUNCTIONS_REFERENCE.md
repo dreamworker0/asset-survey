@@ -260,7 +260,7 @@
 |------|------|
 | **파일** | `functions/src/handlers/https/submitOrgApplication.ts` |
 | **설명** | 익명(비로그인) 사용자가 기관 신청서를 제출하는 엔드포인트. 저장 전에 증빙서류를 판별해(프리스크린) 비영리 증빙이 아니면 접수하지 않는다 |
-| **인증** | 없음 (공개 — App Check 보호) |
+| **인증** | 없음 (공개). App Check는 **의도적으로 끔**(`enforceAppCheck: false`) — 카카오톡 등 인앱 브라우저에서 초기화되지 않아 켜면 신청·문의가 막힌다. 이메일·IP 호출 한도로 막는다 |
 
 ### `submitPublicFeedback`
 
@@ -268,7 +268,7 @@
 |------|------|
 | **파일** | `functions/src/handlers/https/submitPublicFeedback.ts` |
 | **설명** | 랜딩 페이지 비로그인 방문자 문의 접수 |
-| **인증** | 없음 (공개 — App Check 보호) |
+| **인증** | 없음 (공개). App Check는 **의도적으로 끔**(`enforceAppCheck: false`) — 카카오톡 등 인앱 브라우저에서 초기화되지 않아 켜면 신청·문의가 막힌다. 이메일·IP 호출 한도로 막는다 |
 
 ---
 
@@ -322,7 +322,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
-| **설명** | 사용자 문서 생성 이력을 접속기록(accessLogs)에 기록 |
+| **설명** | 사용자 문서 생성 이력을 감사 기록(`auditLogs`)에 기록 |
 | **인증** | 시스템 자동 실행 |
 | **비고** | users/{userId} |
 
@@ -378,7 +378,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
-| **설명** | 사용자 개인정보 변경 이력을 접속기록(accessLogs)에 기록 |
+| **설명** | 사용자 개인정보 변경 이력을 감사 기록(`auditLogs`)에 기록 |
 | **인증** | 시스템 자동 실행 |
 
 ---
@@ -392,7 +392,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
-| **설명** | 사용자 문서 삭제 이력을 접속기록(accessLogs)에 기록 |
+| **설명** | 사용자 문서 삭제 이력을 감사 기록(`auditLogs`)에 기록 |
 | **인증** | 시스템 자동 실행 |
 
 ---
