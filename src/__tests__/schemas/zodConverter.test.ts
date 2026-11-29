@@ -84,4 +84,37 @@ describe('createZodConverter', () => {
             );
         });
     });
+
+    // ── 2026-11-29: 살릴 수 있는 필드는 살리고, 같은 문제는 한 번만 보고한다 ──
+    describe('틀린 문서 처리 보강', () => {
+        const schema = z.object({
+            name: z.string(),
+            note: z.string().optional(),
+            tags: z.array(z.string()).default([]),
+        });
+        const conv = createZodConverter(schema);
+        const snap = (path: string, data: Record<string, unknown>) => ({ id: path.split('/').pop(), ref: { path }, data: () => data }) as any;
+
+        it('선택 필드만 틀렸으면 그 필드를 빼고 기본값을 채운 값을 돌려준다', () => {
+            const r = conv.fromFirestore(snap('salvage/a1', { name: '책상', note: 42, tags: 'x' }));
+            expect(r).toEqual({ id: 'a1', name: '책상', tags: [] });
+        });
+
+        it('필수 필드가 틀렸으면 살리지 못하고 예전처럼 원본을 돌려준다', () => {
+            const r = conv.fromFirestore(snap('salvage/a2', { name: 7, note: 'ok' }));
+            expect(r).toEqual({ id: 'a2', name: 7, note: 'ok' });
+        });
+
+        it('같은 컬렉션·같은 필드 문제는 한 번만 보고하고, 다른 필드·컬렉션은 따로 보고한다', () => {
+            conv.fromFirestore(snap('dedup/d1', { name: 'a', note: 1 }));
+            conv.fromFirestore(snap('dedup/d2', { name: 'b', note: 2 }));
+            conv.fromFirestore(snap('dedup/d3', { name: 'c', note: 3 }));
+            expect(captureError).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(captureError).mock.calls[0][1]).toMatchObject({ context: 'zodConverter', path: 'dedup/d1' });
+
+            conv.fromFirestore(snap('dedup/d4', { name: 9 }));            // 다른 필드
+            conv.fromFirestore(snap('dedup-other/e1', { name: 'x', note: 1 })); // 다른 컬렉션
+            expect(captureError).toHaveBeenCalledTimes(3);
+        });
+    });
 });
