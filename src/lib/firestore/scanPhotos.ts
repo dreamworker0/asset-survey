@@ -58,6 +58,15 @@ export async function uploadScanPhoto(scan: ScanRef, file: File): Promise<ScanPh
     }
 }
 
+/**
+ * 지운 스캔의 사진 파일 정리(2026-11-29) — 스캔 문서를 지우면 사진 경로를 아는 곳이 없어져, 파일이 기관 해지 때까지
+ * Storage에 남았다(확인창은 "현장 사진도 함께 지워진다"고 안내한다). 문서를 지운 뒤에 부른다. 파일 삭제는 기다리지 않고,
+ * 실패해도 오류 기록만 남긴다(스캔은 이미 지워졌다).
+ */
+export function removeDeletedScanPhotoFiles(scan: Partial<ScanPhotoFields>): void {
+    removeFiles([scan.photoPath, scan.photoThumbPath]);
+}
+
 /** 현장 사진 지우기 */
 export async function removeScanPhoto(scan: ScanRef): Promise<void> {
     try {

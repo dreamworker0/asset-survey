@@ -16,6 +16,7 @@ import {
     OrgStillExistsError,
     findOrphanOrgIds,
     countOrgData,
+    ORG_SCOPED,
 } from "../services/organization/purgeOrganizationData";
 
 initializeTestApp();
@@ -42,8 +43,12 @@ async function seedOrg(orgId: string, status: string) {
     await batch.commit();
 }
 
-/** 기관 필드로 묶인 컬렉션 — purgeOrganizationData의 ORG_SCOPED와 같은 목록 */
-const BY_ORG = ["notifications", "feedbacks", "syncTasks", "surveyEvents", "surveySubmissions", "scans", "surveyTargets", "surveys", "history", "imports", "assetAccounting", "assets", "spaces", "users"];
+/**
+ * 기관 필드로 묶인 컬렉션 — 운영 코드(ORG_SCOPED)와 **따로** 적어 두고 아래에서 대조한다(2026-11-29).
+ * ORG_SCOPED에서 하나가 빠지거나 새 컬렉션이 이 목록에 빠지면 대조가 실패한다. 전에는 assetChecks·buildings·teams가
+ * 이 목록에 없어 그 셋이 파기에서 빠져도 알 수 없었다.
+ */
+const BY_ORG = ["notifications", "feedbacks", "syncTasks", "surveyEvents", "surveySubmissions", "scans", "surveyTargets", "surveys", "history", "imports", "assetAccounting", "assetChecks", "assets", "spaces", "buildings", "teams", "users"];
 
 async function countAll(orgId: string): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
@@ -75,6 +80,11 @@ describe("purgeOrganizationData (에뮬레이터)", () => {
         await seedOrg(LIVE, "approved");
         // 기관 필드가 빈 문서 — 잘못된 ID로 돌면 이런 문서가 통째로 지워진다
         await db.collection("feedbacks").doc("public-inquiry").set({ organizationId: "", message: "공개 문의" });
+    });
+
+    it("테스트 목록과 운영 파기 목록(ORG_SCOPED)이 같다 — 어느 쪽이 빠져도 실패", () => {
+        expect([...BY_ORG].sort()).toEqual(ORG_SCOPED.map(([collection]) => collection).sort());
+        expect(ORG_SCOPED.every(([, field]) => field === "organizationId")).toBe(true);
     });
 
     it("해지 기관의 데이터를 전부 지우고, 다른 기관·빈 기관 필드 문서·감사 기록은 남긴다", async () => {

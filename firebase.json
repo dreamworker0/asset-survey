@@ -41,7 +41,7 @@
         ]
       },
       {
-        "source": "@(sw.js|firebase-messaging-sw.js|index.html)",
+        "source": "@(sw.js|sw-purge.js|firebase-messaging-sw.js|index.html)",
         "headers": [
           {
             "key": "Cache-Control",

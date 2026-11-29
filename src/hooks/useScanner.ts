@@ -16,7 +16,7 @@ import { useToast } from './useToast';
 import { useConfirm } from './useConfirm';
 import {
     getOpenSurvey, subscribeSurveyStatus, getSurveyTargets, getSpaces, findAssetByTag, findAssetByCode, peekScan, saveScan,
-    updateScanCondition, deleteScan, subscribeSpaceScans, subscribeSubmission, submitSpace,
+    updateScanCondition, deleteScan, subscribeSpaceScans, subscribeSubmission, submitSpace, removeDeletedScanPhotoFiles,
 } from '../lib/firestore';
 import {
     buildTargetIndex, findInTargets, judge, resolveInput, targetKey,
@@ -191,7 +191,8 @@ export default function useScanner(initialSpaceId: string | null) {
 
     /** 잘못 찍은 스캔 지우기 — 상태·메모·사진도 함께 사라지므로 묻는다(2026-11-22 점검: 확인 없이 지워졌다) */
     const undo = useCallback(async (scanId: string) => {
-        const code = scanMap.get(scanId)?.code ?? '';
+        const scan = scanMap.get(scanId);
+        const code = scan?.code ?? '';
         const ok = await confirm({
             title: code ? `'${code}' 스캔을 지울까요?` : '이 스캔을 지울까요?',
             message: '물건 상태·메모·현장 사진도 함께 지워집니다. 다시 찍으면 새로 남습니다.',
@@ -200,6 +201,8 @@ export default function useScanner(initialSpaceId: string | null) {
         if (!ok) return;
         try {
             await deleteScan(scanId);
+            // 안내대로 현장 사진도 지운다 — 문서가 지워진 뒤라야 사진만 사라진 스캔이 남지 않는다
+            if (scan) removeDeletedScanPhotoFiles(scan);
             setLast((prev) => (prev?.kind === 'saved' && prev.draft.scanId === scanId ? null : prev));
             showToast('스캔을 지웠습니다.', 'success');
         } catch {

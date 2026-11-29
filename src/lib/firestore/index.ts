@@ -118,7 +118,7 @@ export { uploadAssetPhoto, removeAssetPhoto, PHOTO_SOURCE_MAX_BYTES } from './as
 export type { AssetPhotoFields } from './assetPhotos';
 
 // 조사 현장 사진 (2026-11-22)
-export { uploadScanPhoto, removeScanPhoto } from './scanPhotos';
+export { uploadScanPhoto, removeScanPhoto, removeDeletedScanPhotoFiles } from './scanPhotos';
 
 // 재물 직접 등록·수정 (2026-11-22)
 export {

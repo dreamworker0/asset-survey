@@ -21,7 +21,7 @@ let pushStatus: (s: unknown) => void = () => { };
 vi.mock('../../lib/firestore', () => ({
     getOpenSurvey: vi.fn(), getSurveyTargets: vi.fn(), getSpaces: vi.fn(), findAssetByTag: vi.fn(), findAssetByCode: vi.fn(),
     peekScan: vi.fn(), saveScan: vi.fn(), updateScanCondition: vi.fn(), deleteScan: vi.fn(),
-    subscribeSpaceScans: vi.fn(() => () => { }),
+    subscribeSpaceScans: vi.fn(() => () => { }), removeDeletedScanPhotoFiles: vi.fn(),
     subscribeSurveyStatus: vi.fn((_id: string, cb: (s: unknown) => void) => { pushStatus = cb; return () => { }; }),
     subscribeSubmission: vi.fn((_s: string, _p: string, cb: (s: unknown) => void) => { pushSubmission = cb; return () => { }; }),
     submitSpace: vi.fn(),
@@ -202,5 +202,47 @@ describe('마감 중 잠금', () => {
         await act(async () => { await h.result.current.submit(0); });
         expect(confirm).not.toHaveBeenCalled();
         expect(fs.submitSpace).not.toHaveBeenCalled();
+    });
+});
+
+// 확인창은 "현장 사진도 함께 지워진다"고 안내한다 — 문서만 지우고 사진 파일이 남던 것(2026-11-29)
+describe('잘못 찍은 스캔 지우기', () => {
+    const photoScan = {
+        id: 'sc1', organizationId: 'org-A', surveyId: 'sv1', code: '1', assetId: 'org-A__1', expectedSpaceId: 'sp-1', result: 'ok',
+        photoPath: 'organizations/org-A/scans/sv1/sc1-1.jpg', photoThumbPath: 'organizations/org-A/scans/sv1/sc1-1-thumb.jpg',
+    };
+    async function withScan() {
+        vi.mocked(fs.subscribeSpaceScans).mockImplementation(((_o: string, _s: string, _p: string, cb: (x: unknown[]) => void) => {
+            cb([photoScan]); return () => { };
+        }) as never);
+        return ready();
+    }
+
+    it('스캔 문서를 지운 뒤 현장 사진 파일도 지운다', async () => {
+        const h = await withScan();
+        confirm.mockResolvedValueOnce(true);
+        vi.mocked(fs.deleteScan).mockResolvedValueOnce(undefined);
+        await act(async () => { await h.result.current.undo('sc1'); });
+        expect(fs.deleteScan).toHaveBeenCalledWith('sc1');
+        expect(fs.removeDeletedScanPhotoFiles).toHaveBeenCalledWith(expect.objectContaining({
+            photoPath: photoScan.photoPath, photoThumbPath: photoScan.photoThumbPath,
+        }));
+    });
+
+    it('문서를 지우지 못했으면 사진도 그대로 둔다', async () => {
+        const h = await withScan();
+        confirm.mockResolvedValueOnce(true);
+        vi.mocked(fs.deleteScan).mockRejectedValueOnce(new Error('offline'));
+        await act(async () => { await h.result.current.undo('sc1'); });
+        expect(fs.removeDeletedScanPhotoFiles).not.toHaveBeenCalled();
+        expect(showToast).toHaveBeenLastCalledWith(expect.stringContaining('지우지 못했습니다'), 'error');
+    });
+
+    it('확인창에서 취소하면 아무것도 지우지 않는다', async () => {
+        const h = await withScan();
+        confirm.mockResolvedValueOnce(false);
+        await act(async () => { await h.result.current.undo('sc1'); });
+        expect(fs.deleteScan).not.toHaveBeenCalled();
+        expect(fs.removeDeletedScanPhotoFiles).not.toHaveBeenCalled();
     });
 });

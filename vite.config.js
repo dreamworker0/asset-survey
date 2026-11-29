@@ -144,11 +144,11 @@ export default defineConfig({
           'assets/firebase-auth-*.js',
           /*
            * sw-purge.js는 **긴급 퍼지 킬 스위치**다(PURGE_VER을 올리면 전 클라이언트가
-           * 워커·캐시를 버린다 — index.html이 defer 스크립트로 싣는다). firebase.json이
-           * 이 파일을 `max-age=31536000, immutable`로 서빙하므로, 리비전이 붙는 프리캐시가
-           * 갱신본을 서빙해 주지 않으면 클라이언트는 최대 1년간 옛 사본을 쓰고
-           * **PURGE_VER를 올려도 도달하지 않는다.** 서비스 워커 동작을 바꾸는 이 설정에서
-           * 그 복구 수단을 잃을 수는 없다. 1KB이므로 예산에도 영향이 없다.
+           * 워커·캐시를 버린다 — index.html이 defer 스크립트로 싣는다). 리비전이 붙는 프리캐시가
+           * 갱신본을 서빙해야 워커가 살아 있는 클라이언트에 PURGE_VER가 닿는다. 워커 자체가 깨져
+           * 프리캐시가 멈춘 경우를 위해 firebase.json은 이 파일을 sw.js처럼 `must-revalidate`로
+           * 서빙한다(2026-11-29 — 전에는 모든 .js와 같이 1년 `immutable`이라 그때 닿지 않았다).
+           * 서비스 워커 동작을 바꾸는 이 설정에서 그 복구 수단을 잃을 수는 없다. 1KB이므로 예산에도 영향이 없다.
            */
           'sw-purge.js',
         ],
