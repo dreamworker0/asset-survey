@@ -346,8 +346,9 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/setCustomClaims.ts` |
-| **설명** | users/{uid} 문서 변경 시 Firebase Auth Custom Claims (role, orgId) 자동 동기화 |
+| **설명** | users/{uid} 문서 변경 시 Firebase Auth Custom Claims (role, orgId) 자동 동기화. 이벤트 값이 아니라 지금의 사용자 문서 기준으로 맞춘다 |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
+| **실패 처리** | `retry: true` — 일시적 실패는 다시 받는다. 이벤트가 1시간을 넘으면 재시도를 멈추고 운영자 경보 메일(`GMAIL_APP_PASSWORD`). Auth 계정이 없는 UID는 건너뛴다 |
 
 ### `notifyNewApplication`
 
