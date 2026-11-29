@@ -58,6 +58,31 @@ export function suggestLocationMap(
     return map;
 }
 
+/** 멈춘 가져오기 — 같은 파일로 다시 확정할 때 이어 쓸 기록 ID와 처음 건수 */
+type PendingImport = { key: string; id: string; counts: ImportDiffCounts };
+
+/**
+ * 멈춘 가져오기를 탭 안에 남긴다(2026-11-29) — 화면 메모리에만 두면 새로고침 뒤 새 기록 ID로 저장돼, 앞서 쓴 재물·이력이
+ * 가리키는 기록이 끝내 생기지 않았다. sessionStorage라 탭을 닫으면 사라진다. 저장소를 못 쓰는 환경에서는 조용히 넘어간다.
+ */
+const pendingKey = (orgId: string) => `assetImport.pending.${orgId}`;
+export function readPendingImport(orgId: string): PendingImport | null {
+    try {
+        const raw = sessionStorage.getItem(pendingKey(orgId));
+        if (!raw) return null;
+        const v = JSON.parse(raw) as Partial<PendingImport>;
+        return typeof v?.key === 'string' && typeof v.id === 'string' && v.counts ? (v as PendingImport) : null;
+    } catch {
+        return null;
+    }
+}
+function writePendingImport(orgId: string, value: PendingImport | null): void {
+    try {
+        if (value) sessionStorage.setItem(pendingKey(orgId), JSON.stringify(value));
+        else sessionStorage.removeItem(pendingKey(orgId));
+    } catch { /* 저장소를 못 쓰면 화면 메모리만으로 이어진다 */ }
+}
+
 export default function useAssetImport() {
     const { userData } = useAuth();
     const { showToast } = useToast();
@@ -85,7 +110,12 @@ export default function useAssetImport() {
      * 멈춘 가져오기 — 같은 파일·시트·열 연결로 다시 확정하면 처음 기록 ID와 처음 건수를 이어 쓴다(2026-11-24).
      * 파일을 다시 골라도 내용이 같으면 이어지도록 화면 상태(reset)와 따로 둔다.
      */
-    const pending = useRef<{ key: string; id: string; counts: ImportDiffCounts } | null>(null);
+    const pending = useRef<PendingImport | null>(null);
+    /**
+     * 저장이 멈춘 뒤 앱 쪽 재물을 다시 읽지 못했다 — 화면의 비교는 멈추기 전 것이라, 그대로 저장하면 이미 쓴 재물이
+     * 다시 '바뀜'으로 쓰여 이력이 겹친다(2026-11-29). 다시 읽기 전에는 저장하지 않는다.
+     */
+    const [needsReload, setNeedsReload] = useState(false);
     /** 확정한 결과 요약 — 비교(diff)는 비교 단계에서만 계산하므로 완료 화면용으로 따로 남긴다 */
     const [result, setResult] = useState<{ added: number; changed: number; missing: number; unchanged: number } | null>(null);
 
@@ -107,6 +137,7 @@ export default function useAssetImport() {
     const reset = useCallback(() => {
         setStep('pick'); setFileName(''); setSheets([]); setSheetIndex(0); setHeaderRowIndex(null);
         setColumnMap({}); setError(''); setLocationMap({}); setProgress(null); setImportId(null); setResult(null);
+        setNeedsReload(false);
     }, []);
 
     /** 시트를 바꾸면 머리글을 다시 찾고 열을 다시 맞춘다 */
@@ -202,6 +233,7 @@ export default function useAssetImport() {
             setExisting(assetList);
             setAccounting(accMap);
             setLocationMap(suggestLocationMap(locations.map((l) => l.key), spaceList, org?.locationSpaceMap ?? {}, buildingList));
+            setNeedsReload(false);
             setStep('compare');
         } catch {
             setError('앱에 있는 재물을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
@@ -255,6 +287,23 @@ export default function useAssetImport() {
 
     const confirmImport = useCallback(async () => {
         if (!orgId || !parsed || !diff || !table) return;
+        if (needsReload) {
+            // 멈춘 뒤 재물을 다시 읽지 못했다 — 먼저 다시 읽어 남은 것만 비교되게 한다. 건수가 바뀌므로 저장은 다시 누르게 한다
+            setWorking(true);
+            try {
+                const [assetList, accMap] = await Promise.all([getAssets(orgId), getAccountingMap(orgId)]);
+                setExisting(assetList);
+                setAccounting(accMap);
+                setNeedsReload(false);
+                setError('');
+                showToast('저장된 재물을 다시 읽어 남은 것만 비교했습니다. 건수를 확인하고 다시 저장해 주세요.', 'success');
+            } catch {
+                setError('저장된 재물을 다시 읽지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요(이미 저장된 것을 겹쳐 쓰지 않도록 다시 읽은 뒤에 저장합니다).');
+            } finally {
+                setWorking(false);
+            }
+            return;
+        }
         const unmapped = locations.filter((l) => !locationMap[l.key]).reduce((n, l) => n + l.count, 0);
         const lines = [
             `새로 등록 ${diff.added.length}건 · 바뀜 ${diff.changed.length}건 · 그대로 ${diff.unchanged}건`,
@@ -263,7 +312,8 @@ export default function useAssetImport() {
         ].filter(Boolean);
         // 같은 가져오기를 다시 확정하는가 — 같은 파일·시트·열 연결·건수·금액 합계
         const key = JSON.stringify([fileName, table.sheetName, columnMap, parsed.counts, parsed.amountTotals.all]);
-        const resume = pending.current?.key === key ? pending.current : null;
+        const prev = pending.current ?? readPendingImport(orgId);
+        const resume = prev?.key === key ? prev : null;
         if (resume) lines.unshift("지난번에 멈춘 가져오기를 이어서 저장합니다(이미 저장된 것은 '그대로'로 셉니다).");
         const ok = await confirm({ title: resume ? '가져오기 이어서 저장' : '가져오기 확정', message: `${lines.join('\n')}\n\n이대로 저장할까요?`, confirmText: '저장' });
         if (!ok) return;
@@ -271,6 +321,7 @@ export default function useAssetImport() {
         const counts: ImportDiffCounts = { added: diff.added.length, changed: diff.changed.length, missing: diff.missing.length, unchanged: diff.unchanged };
         const run = resume ?? { key, id: newImportId(), counts };
         pending.current = run;
+        writePendingImport(orgId, run);
 
         setStep('saving');
         setProgress({ done: 0, total: 0 });
@@ -285,6 +336,7 @@ export default function useAssetImport() {
                     onProgress: (done, total) => setProgress({ done, total }),
                 });
             pending.current = null;
+            writePendingImport(orgId, null);
             setImportId(id);
             // 완료 요약은 처음 확정한 건수 — 다시 확정했으면 남은 건수만 비교되기 때문
             setResult(run.counts);
@@ -298,14 +350,17 @@ export default function useAssetImport() {
                 const [assetList, accMap] = await Promise.all([getAssets(orgId), getAccountingMap(orgId)]);
                 setExisting(assetList);
                 setAccounting(accMap);
-            } catch { /* 위 안내로 충분하다 */ }
+            } catch {
+                // 못 읽었으면 화면의 비교가 멈추기 전 것이다 — 다시 읽기 전에는 저장하지 않는다
+                setNeedsReload(true);
+            }
         }
-    }, [orgId, parsed, diff, table, locations, locationMap, confirm, fileName, columnMap, reportedTotal, showToast]);
+    }, [orgId, parsed, diff, table, locations, locationMap, confirm, fileName, columnMap, reportedTotal, showToast, needsReload]);
 
     return {
         step, working, error, fileName,
         sheets, sheetIndex, table, columnMap, parsed, blockers, reportedTotal,
-        spaces, buildings, locations, locationMap, diff, progress, importId, result,
+        spaces, buildings, locations, locationMap, diff, progress, importId, result, needsReload,
         pickFile, selectSheet, selectHeaderRow, setColumn, goCompare, backToMap,
         setLocationSpace, createSpaceFor, confirmImport, reset,
     };

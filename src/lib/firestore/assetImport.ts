@@ -67,6 +67,9 @@ export const importRecordExists = async (importId: string): Promise<boolean> => 
     try {
         return (await getDoc(doc(db, 'imports', importId))).exists();
     } catch (error) {
+        // 기관 관리자는 없는 기록을 읽을 수 없다(Rules가 기존 문서의 기관을 본다) — 거부는 '이 기관에 그 기록이 없음'이다.
+        // ID는 무작위라 다른 기관의 기록일 수 없다(2026-11-29). 연결 오류 등은 그대로 던진다
+        if ((error as { code?: string })?.code === 'permission-denied') return false;
         captureError(error, { context: 'importRecordExists', importId });
         throw error;
     }
@@ -149,20 +152,25 @@ export const commitImport = async (input: CommitImportInput): Promise<string> =>
         } },
     ];
 
-    const chunks: Op[][] = [];
+    const chunks: Op[][][] = []; // 배치 → 재물 묶음들
+    const sizeOf = (c: Op[][]) => c.reduce((n, g) => n + g.length, 0);
     for (const g of groups) {
         const last = chunks[chunks.length - 1];
-        if (last && last.length + g.length <= BATCH_SIZE) last.push(...g);
-        else chunks.push([...g]);
+        if (last && sizeOf(last) + g.length <= BATCH_SIZE) last.push(g);
+        else chunks.push([g]);
     }
-    // 마지막 배치에 기록을 붙인다 (자리가 없으면 따로 한 배치)
-    if (chunks.length > 0 && chunks[chunks.length - 1].length + finalOps.length <= BATCH_SIZE) chunks[chunks.length - 1].push(...finalOps);
-    else chunks.push(finalOps);
+    // 기록은 **늘 마지막 재물 묶음과 같은 배치**에 넣는다(2026-11-29). 예전에는 자리가 없으면 기록만 따로 썼는데,
+    // 그 배치만 실패하면 '재물은 다 저장됐는데 기록이 없는' 상태가 되고, 기관 관리자는 없는 기록을 조회할 수 없어
+    // (Rules) 이어서 저장이 끝나지 않았다. 자리가 없으면 마지막 재물 묶음 하나를 기록과 함께 새 배치로 옮긴다.
+    const lastChunk = chunks[chunks.length - 1];
+    if (!lastChunk) chunks.push([finalOps]);
+    else if (sizeOf(lastChunk) + finalOps.length <= BATCH_SIZE) lastChunk.push(finalOps);
+    else chunks.push([lastChunk.pop() as Op[], finalOps]);
 
     const total = groups.reduce((n, g) => n + g.length, 0);
     let done = 0;
     try {
-        for (const chunk of chunks) {
+        for (const chunk of chunks.map((c) => c.flat())) {
             const batch = writeBatch(db);
             for (const op of chunk) {
                 if (op.kind === 'set') batch.set(op.ref, op.data);

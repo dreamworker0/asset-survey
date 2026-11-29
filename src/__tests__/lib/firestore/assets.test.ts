@@ -54,7 +54,7 @@ import * as fs from 'firebase/firestore';
 import {
     commitImport, getAssets, getAssetCounts, issueTags, findAssetByTag, getAssetsBySpaces, getAssetHistory,
     createAssetManually, updateAssetManually, nextAssetCode, AssetCodeTakenError, moveAssetsToSpace,
-    clearAssetSnapshots, ASSET_FULL_REFRESH_MS,
+    clearAssetSnapshots, ASSET_FULL_REFRESH_MS, importRecordExists,
 } from '../../../lib/firestore/assets';
 import { diffAssets } from '../../../lib/import/diff';
 import type { ParsedAsset, ParseResult } from '../../../lib/import/parseSheet';
@@ -129,6 +129,25 @@ describe('commitImport', () => {
         });
         expect(batches.map((b) => b.ops.length)).toEqual([400, 52]);
         expect(batches[1].ops[batches[1].ops.length - 1].label).toMatch(/^doc:imports\//);
+    });
+
+    // 기록만 따로 쓰던 배치가 실패하면 '재물은 다 저장됐는데 기록이 없는' 상태가 되어 이어서 저장이 막혔다(2026-11-29)
+    it('마지막 배치에 자리가 없으면 마지막 재물 하나를 기록과 함께 옮겨, 기록만 따로 쓰지 않는다', async () => {
+        const rows = Array.from({ length: 400 }, (_, i) => row(`c${i}`, { amount: null })); // 재물 400문서 = 배치 하나가 꽉 참
+        const diff = diffAssets('org-A', rows, {}, [], new Map());
+        await commitImport({
+            orgId: 'org-A', fileName: 'f', sheetName: 's', columnMap: {}, locationMap: {}, parsed: parsedOf(rows), diff, reportedTotal: null,
+        });
+        expect(batches.map((b) => b.ops.length)).toEqual([399, 3]);
+        expect(batches[1].ops.map((o) => o.label)).toEqual(['doc:assets/org-A__c399', 'doc:organizations/org-A', expect.stringMatching(/^doc:imports\//)]);
+    });
+
+    it('바꿀 재물이 하나도 없으면 기록과 연결만 한 배치로 쓴다', async () => {
+        const diff = diffAssets('org-A', [], {}, [], new Map());
+        await commitImport({
+            orgId: 'org-A', fileName: 'f', sheetName: 's', columnMap: {}, locationMap: {}, parsed: parsedOf([]), diff, reportedTotal: null,
+        });
+        expect(batches.map((b) => b.ops.map((o) => o.label.replace(/\/.*/, '')))).toEqual([['doc:organizations', 'doc:imports']]);
     });
 
     it('한 재물의 재물·금액·이력은 같은 배치에 넣는다 — 멈춘 뒤 다시 비교할 때 반쪽 저장이 없게(2026-11-24)', async () => {
@@ -374,5 +393,23 @@ describe('재물 공간 옮기기 (2026-11-23)', () => {
         await moveAssetsToSpace({ orgId: 'org-A', assets: [a('1', null)], spaceId: 'sp1', locationLinks: { '창고': 'sp1' } });
         const orgOp = batches.flatMap((b) => b.ops).find((o) => o.label === 'doc:organizations/org-A');
         expect(orgOp?.data).toEqual({ locationSpaceMap: { '101호': 'sp9', '창고': 'sp1' } });
+    });
+});
+
+// 기관 관리자는 없는 기록을 읽지 못한다(Rules) — 거부는 '이 기관에 그 기록이 없음'으로 본다(2026-11-29)
+describe('importRecordExists', () => {
+    it('있으면 true, 없으면 false', async () => {
+        vi.mocked(fs.getDoc).mockResolvedValueOnce({ exists: () => true } as never);
+        expect(await importRecordExists('imp-1')).toBe(true);
+        vi.mocked(fs.getDoc).mockResolvedValueOnce({ exists: () => false } as never);
+        expect(await importRecordExists('imp-1')).toBe(false);
+    });
+    it('권한 거부는 기록 없음으로 본다', async () => {
+        vi.mocked(fs.getDoc).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+        expect(await importRecordExists('imp-missing')).toBe(false);
+    });
+    it('연결 오류는 그대로 던진다(없다고 단정하지 않는다)', async () => {
+        vi.mocked(fs.getDoc).mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
+        await expect(importRecordExists('imp-1')).rejects.toThrow('offline');
     });
 });
