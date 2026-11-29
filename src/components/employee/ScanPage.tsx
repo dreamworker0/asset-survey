@@ -148,7 +148,7 @@ export default function ScanPage() {
                     {sc.mySpaces.length > 1 ? (
                         <select
                             aria-label="조사하는 공간"
-                            className="input w-auto max-w-[58%] py-1.5 px-2.5 min-h-[40px] text-sm font-semibold"
+                            className="input w-auto max-w-[58%] py-1.5 px-2.5 min-h-[48px] text-sm font-semibold"
                             value={sc.spaceId}
                             onChange={(e) => { sc.setSpaceId(e.target.value); sc.clearLast(); }}
                         >

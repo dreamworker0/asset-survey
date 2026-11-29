@@ -394,6 +394,39 @@ describe('재물 공간 옮기기 (2026-11-23)', () => {
         const orgOp = batches.flatMap((b) => b.ops).find((o) => o.label === 'doc:organizations/org-A');
         expect(orgOp?.data).toEqual({ locationSpaceMap: { '101호': 'sp9', '창고': 'sp1' } });
     });
+
+    // 200건 넘게 옮기다 끊기면 앞 배치 재물은 옮겨졌는데 연결이 남지 않았다(2026-11-29)
+    it('위치 연결은 첫 배치에 함께 쓴다 — 뒤 배치가 끊겨도 옮긴 재물과 연결이 같이 남는다', async () => {
+        batches.length = 0;
+        vi.mocked(fs.getDoc).mockResolvedValueOnce({ data: () => ({}) } as never);
+        const many = Array.from({ length: 201 }, (_, i) => a(String(i), null));
+        let commits = 0;
+        const original = vi.mocked(fs.writeBatch).getMockImplementation();
+        vi.mocked(fs.writeBatch).mockImplementation(() => {
+            const b = { ops: [] as Array<{ kind: string; label: string; data: Record<string, unknown> }> };
+            batches.push(b);
+            return {
+                set: (ref: { label: string }, data: Record<string, unknown>) => b.ops.push({ kind: 'set', label: ref.label, data }),
+                update: (ref: { label: string }, data: Record<string, unknown>) => b.ops.push({ kind: 'update', label: ref.label, data }),
+                commit: vi.fn(async () => { commits += 1; if (commits === 2) throw new Error('offline'); }),
+            } as never;
+        });
+        try {
+            await expect(moveAssetsToSpace({ orgId: 'org-A', assets: many, spaceId: 'sp1', locationLinks: { '창고': 'sp1' } })).rejects.toThrow('offline');
+        } finally {
+            if (original) vi.mocked(fs.writeBatch).mockImplementation(original); // 다음 테스트는 기본 모의로
+        }
+        expect(batches[0].ops[0]).toMatchObject({ kind: 'update', label: 'doc:organizations/org-A', data: { locationSpaceMap: { '창고': 'sp1' } } });
+        expect(batches[0].ops).toHaveLength(1 + 200 * 2); // 연결 1 + 재물 200건(재물·이력)
+        expect(batches[1].ops.some((o) => o.label === 'doc:organizations/org-A')).toBe(false);
+    });
+
+    it('옮길 재물이 없어도(이미 그 공간) 위치 연결은 남긴다', async () => {
+        batches.length = 0;
+        vi.mocked(fs.getDoc).mockResolvedValueOnce({ data: () => ({ locationSpaceMap: { '101호': 'sp9' } }) } as never);
+        expect(await moveAssetsToSpace({ orgId: 'org-A', assets: [a('1', 'sp1')], spaceId: 'sp1', locationLinks: { '창고': 'sp1' } })).toBe(0);
+        expect(batches.map((b) => b.ops.map((o) => o.label))).toEqual([['doc:organizations/org-A']]);
+    });
 });
 
 // 기관 관리자는 없는 기록을 읽지 못한다(Rules) — 거부는 '이 기관에 그 기록이 없음'으로 본다(2026-11-29)

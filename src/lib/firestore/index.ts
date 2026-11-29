@@ -171,6 +171,7 @@ export {
     getSurveys,
     getSurvey,
     getOpenSurvey,
+    pickOpenSurvey,
     subscribeSurveyStatus,
     getSurveyTargets,
     groupTargets,

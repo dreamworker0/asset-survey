@@ -74,20 +74,42 @@ export const getSurvey = async (surveyId: string): Promise<Survey | null> => {
     }
 };
 
+/** 시각 값 → 밀리초. 아직 서버에 닿지 않아 시각이 없으면 가장 나중으로 본다 */
+const millisOf = (t: unknown): number => {
+    if (t instanceof Date) return t.getTime();
+    const ms = (t as { toMillis?: () => number } | null | undefined)?.toMillis?.();
+    return typeof ms === 'number' ? ms : Number.POSITIVE_INFINITY;
+};
+
+/**
+ * 진행 중 회차 고르기 — 닫히지 않은 회차 중 **먼저 시작한 것**(2026-11-29).
+ * 진행 중 회차는 기관에 하나지만 두 관리자가 거의 동시에 시작하면 둘이 될 수 있다. 그때 관리자 화면(최근 순 목록)과
+ * 직원 화면(정렬 없는 조회)이 서로 다른 회차를 열지 않도록 같은 규칙으로 고른다. 먼저 시작한 쪽에 스캔이 쌓였을 가능성이 크다.
+ */
+export function pickOpenSurvey<T extends Pick<Survey, 'status' | 'createdAt' | 'id'>>(surveys: T[]): T | null {
+    const open = surveys.filter((s) => s.status !== 'closed');
+    if (open.length === 0) return null;
+    return open.reduce((a, b) => {
+        const d = millisOf(a.createdAt) - millisOf(b.createdAt);
+        return d < 0 || (d === 0 && a.id <= b.id) ? a : b;
+    });
+}
+
 /**
  * 진행 중인 회차 — 한 기관에 하나만 연다(화면이 막는다). 없으면 null.
  * '마감 중'(closing)도 돌려준다 — 직원 화면이 "마감 중"을 알리고 입력을 잠가야 한다(2026-11-24).
  * 'open'만 찾으면 마감을 멈춘 사이 들어온 직원은 "조사 없음"을 보고, 이미 열어 둔 화면은 계속 찍다가 거부된다.
+ * 둘 이상이면 `pickOpenSurvey`로 고른다(한 건만 가져오면 사람마다 다른 회차를 볼 수 있었다).
+ * `fromServer` — 회차를 시작하기 직전 다른 관리자가 막 시작했는지 캐시가 아니라 서버에서 확인한다.
  */
-export const getOpenSurvey = async (orgId: string): Promise<Survey | null> => {
+export const getOpenSurvey = async (orgId: string, opts: { fromServer?: boolean } = {}): Promise<Survey | null> => {
     try {
-        const snap = await getDocs(query(
+        const snap = await (opts.fromServer ? getDocsFromServer : getDocs)(query(
             collection(db, 'surveys').withConverter(surveyConverter),
             where('organizationId', '==', orgId),
             where('status', 'in', ['open', 'closing']),
-            limit(1),
         ));
-        return snap.empty ? null : (snap.docs[0].data() as Survey);
+        return pickOpenSurvey(snap.docs.map((d) => d.data() as Survey));
     } catch (error) {
         captureError(error, { context: 'getOpenSurvey', orgId });
         throw error;

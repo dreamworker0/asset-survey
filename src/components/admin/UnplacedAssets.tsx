@@ -91,19 +91,22 @@ export default function UnplacedAssets() {
         setProgress({ done: 0, total: readyCount });
         let done = 0;
         let moved = 0;
+        // 끊겼을 때 알릴 건수 — 위치 하나 안에서도 200건씩 저장되므로, 마친 위치뿐 아니라 그 안에서 저장된 배치까지 센다(2026-11-29)
+        let saved = 0;
         try {
             for (const g of ready) {
                 const spaceId = choice[g.key];
                 moved += await moveAssetsToSpace({
                     orgId: al.orgId, assets: g.assets, spaceId, locationLinks: { [g.key]: spaceId },
-                    onProgress: (d) => setProgress({ done: done + d, total: readyCount }),
+                    onProgress: (d) => { saved = done + d; setProgress({ done: saved, total: readyCount }); },
                 });
                 done += g.assets.length;
+                saved = done;
                 al.applySpace(new Set(g.assets.map((a) => a.id)), spaceId);
             }
             showToast(`재물 ${moved.toLocaleString('ko-KR')}건을 공간에 넣었습니다.`, 'success');
         } catch {
-            showToast(`옮기다 멈췄습니다(${done.toLocaleString('ko-KR')}건까지 됨). 인터넷 연결을 확인하고 다시 눌러 주세요.`, 'error');
+            showToast(`옮기다 멈췄습니다(${saved.toLocaleString('ko-KR')}건까지 됨). 인터넷 연결을 확인하고 다시 눌러 주세요.`, 'error');
             void al.reload();
         } finally {
             setWorking(false);

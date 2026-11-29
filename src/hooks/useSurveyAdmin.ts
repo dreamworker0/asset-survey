@@ -14,7 +14,7 @@ import { useAuth } from './useAuth';
 import { useConfirm } from './useConfirm';
 import { useToast } from './useToast';
 import {
-    getSurveys, getSurveyTargets, getSpaces, getAssets, getOrganization, startSurvey, groupTargets, findOversizedTarget, MAX_TARGETS_PER_SPACE,
+    getSurveys, getOpenSurvey, pickOpenSurvey, getSurveyTargets, getSpaces, getAssets, getOrganization, startSurvey, groupTargets, findOversizedTarget, MAX_TARGETS_PER_SPACE,
     subscribeSurveyScans, subscribeSubmissions, reviewSpace, closeSurvey, getOrganizationMembers, getBuildings,
     beginClosing, cancelClosing, getScans, getSubmissions, getSurveyEvents,
 } from '../lib/firestore';
@@ -114,7 +114,8 @@ export default function useSurveyAdmin() {
     const [closing, setClosing] = useState(false);
 
     // 진행 중 회차 — '마감 중'(멈춘 뒤 닫기 전)도 여기서 이어서 마감하거나 취소한다
-    const open = surveys.find((s) => s.status !== 'closed') ?? null;
+    // 직원 화면(getOpenSurvey)과 같은 규칙 — 둘이 생겨도 같은 회차를 연다(2026-11-29)
+    const open = pickOpenSurvey(surveys);
 
     const load = useCallback(async () => {
         if (!orgId) return;
@@ -196,6 +197,13 @@ export default function useSurveyAdmin() {
         if (!ok) return;
         setStarting(true);
         try {
+            // 확인창을 연 사이 다른 관리자가 시작했을 수 있다 — 캐시가 아니라 서버에서 다시 본다(2026-11-29)
+            if (await getOpenSurvey(orgId, { fromServer: true })) {
+                showToast('다른 관리자가 방금 조사를 시작했습니다. 화면을 새로 고쳐 진행 중인 조사를 확인하세요.', 'error');
+                setForm(null);
+                await load();
+                return;
+            }
             await startSurvey({ orgId, ...form, name: form.name.trim(), mode, assets });
             showToast('조사를 시작했습니다. 공간 담당자 화면에 스캔이 열립니다.', 'success');
             setForm(null);
