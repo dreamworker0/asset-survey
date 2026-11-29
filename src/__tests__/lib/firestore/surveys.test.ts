@@ -25,6 +25,7 @@ vi.mock('firebase/firestore', () => ({
     writeBatch: vi.fn(() => ({
         set: (ref: { path: string }, data: Record<string, unknown>) => ops.push({ kind: 'set', path: ref.path, data }),
         update: (ref: { path: string }, data: Record<string, unknown>) => ops.push({ kind: 'update', path: ref.path, data }),
+        delete: (ref: { path: string }) => ops.push({ kind: 'delete', path: ref.path, data: {} }),
         commit: vi.fn().mockResolvedValue(undefined),
     })),
     setDoc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(),
@@ -181,6 +182,7 @@ describe('마감·반영 목록 (기획서 F15·F16)', () => {
         const tasks = Array.from({ length: 401 }, (_, i) => ({
             id: `sv1__missing__a${i}`, kind: 'missing' as const, assetId: `a${i}`, code: `a${i}`, name: null, fromSpaceId: 'sp-1', toSpaceId: null, memo: '',
         }));
+        vi.mocked(fs.getDocsFromServer).mockResolvedValueOnce({ docs: [] } as never);
         await closeSurvey({ orgId: 'org-A', surveyId: 'sv1', tasks, spaceNames: { 'sp-1': '101호' }, summary });
         expect(fs.writeBatch).toHaveBeenCalledTimes(3); // 400 + 1 + 마감
         const last = ops.slice(-2);
@@ -188,6 +190,31 @@ describe('마감·반영 목록 (기획서 F15·F16)', () => {
         expect(last[1].data).toMatchObject({ type: 'close' });
         expect(ops[0]).toMatchObject({ path: 'syncTasks/sv1__missing__a0', data: { organizationId: 'org-A', surveyId: 'sv1', done: false, doneByUid: null, doneAt: null } });
         expect(ops[0].data).not.toHaveProperty('id');
+    });
+
+    // 끊긴 마감 → [마감 취소] → 더 찍고 다시 마감(2026-11-29): 앞선 시도가 남긴 항목 중 새 결과에 없는 것은 지운다
+    it('다시 마감하면 서버에 남은 앞선 항목 중 새 결과에 없는 것을 지우고 새 목록을 쓴다', async () => {
+        vi.mocked(fs.getDocsFromServer).mockResolvedValueOnce({
+            docs: [{ id: 'sv1__missing__a1' }, { id: 'sv1__missing__a2' }],
+        } as never);
+        const tasks = [{
+            id: 'sv1__missing__a2', kind: 'missing' as const, assetId: 'a2', code: 'a2', name: null, fromSpaceId: 'sp-1', toSpaceId: null, memo: '',
+        }];
+        await closeSurvey({ orgId: 'org-A', surveyId: 'sv1', tasks, spaceNames: {}, summary });
+        expect(lastWheres()).toEqual([
+            { f: 'organizationId', op: '==', v: 'org-A' }, { f: 'surveyId', op: '==', v: 'sv1' },
+        ]);
+        expect(ops[0]).toEqual({ kind: 'delete', path: 'syncTasks/sv1__missing__a1', data: {} }); // 그 사이 찾은 재물
+        expect(ops[1]).toMatchObject({ kind: 'set', path: 'syncTasks/sv1__missing__a2' });
+        expect(ops.filter((o) => o.kind === 'delete')).toHaveLength(1);
+        expect(ops[2]).toMatchObject({ kind: 'update', path: 'surveys/sv1', data: { status: 'closed' } });
+    });
+
+    it('앞선 항목을 읽지 못하면 아무것도 쓰지 않고 실패한다', async () => {
+        vi.mocked(fs.getDocsFromServer).mockRejectedValueOnce(new Error('offline'));
+        await expect(closeSurvey({ orgId: 'org-A', surveyId: 'sv1', tasks: [], spaceNames: {}, summary })).rejects.toThrow('offline');
+        expect(ops).toHaveLength(0);
+        expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'closeSurvey' }));
     });
 
     it('반영 완료 체크·해제와 이력', async () => {

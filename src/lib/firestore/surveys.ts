@@ -442,8 +442,9 @@ export const cancelClosing = async (surveyId: string): Promise<void> => {
 
 /**
  * 마감 — '마감 중'(beginClosing 뒤)인 회차만 닫는다(Rules). 반영 목록을 먼저 쓰고(400건씩), 마지막 배치에서 회차를 닫고 이력을 남긴다.
- * 중간에 실패해도 다시 마감하면 같은 ID라 반영 목록이 겹치지 않는다. 멈춘 뒤라 결과가 같아 이미 있는 항목도
- * 같은 값으로 덮인다(내용이 달라지면 Rules가 막아 재시도가 끝나지 않던 문제가 없어진다).
+ * 중간에 실패해도 다시 마감하면 같은 ID라 반영 목록이 겹치지 않는다.
+ * 끊긴 뒤 [마감 취소]로 다시 열어 더 찍었으면 결과가 바뀐다(2026-11-29) — 서버에 남은 앞선 목록 중 새 결과에 없는
+ * 항목(그 사이 찾은 재물 등)은 지우고, 내용이 바뀐 항목은 새 값으로 덮는다(Rules가 '마감 중'에만 허락).
  */
 export const closeSurvey = async (input: {
     orgId: string; surveyId: string; tasks: SyncTaskDraft[]; spaceNames: Record<string, string>; summary: SurveySummary;
@@ -456,12 +457,21 @@ export const closeSurvey = async (input: {
     const uid = actorStamp().lastEditedByUid ?? '';
     const BATCH = 400;
     try {
-        for (let i = 0; i < tasks.length; i += BATCH) {
+        // 앞선 마감 시도가 남긴 항목 — 캐시가 아니라 서버에서 읽는다
+        const keep = new Set(tasks.map((t) => t.id));
+        const existing = await getDocsFromServer(query(
+            collection(db, 'syncTasks'), where('organizationId', '==', orgId), where('surveyId', '==', surveyId),
+        ));
+        const stale = existing.docs.map((d) => d.id).filter((id) => !keep.has(id));
+        const writes: Array<(b: ReturnType<typeof writeBatch>) => void> = [
+            ...stale.map((id) => (b: ReturnType<typeof writeBatch>) => { b.delete(doc(db, 'syncTasks', id)); }),
+            ...tasks.map(({ id, ...rest }) => (b: ReturnType<typeof writeBatch>) => {
+                b.set(doc(db, 'syncTasks', id), { organizationId: orgId, surveyId, ...rest, done: false, doneByUid: null, doneAt: null });
+            }),
+        ];
+        for (let i = 0; i < writes.length; i += BATCH) {
             const batch = writeBatch(db);
-            for (const t of tasks.slice(i, i + BATCH)) {
-                const { id, ...rest } = t;
-                batch.set(doc(db, 'syncTasks', id), { organizationId: orgId, surveyId, ...rest, done: false, doneByUid: null, doneAt: null });
-            }
+            for (const w of writes.slice(i, i + BATCH)) w(batch);
             await batch.commit();
         }
         const batch = writeBatch(db);
