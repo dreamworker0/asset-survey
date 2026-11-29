@@ -100,7 +100,7 @@
 ## 에러/로깅
 
 - 프론트엔드: [src/lib/monitoring.ts](src/lib/monitoring.ts)의 `captureError(err, ctx)` → 자체 보고([src/lib/errorReport.ts](src/lib/errorReport.ts)) → 슈퍼관리자 [오류 기록]. 노이즈는 `errorReport.ts`의 `NOISE`에만 추가. 압축된 스택은 배포 아티팩트 `sourcemaps-<SHA>`와 `npm run symbolicate`로 푼다.
-- Functions: [functions/src/core/monitoring.ts](functions/src/core/monitoring.ts)의 `captureError(err, ctx)`(Discord 설정 시). 배치 실패·보안 경보는 운영자 메일([adminAlertMail.ts](functions/src/core/adminAlertMail.ts)).
+- Functions: [functions/src/core/monitoring.ts](functions/src/core/monitoring.ts)의 `captureError(err, ctx)` — 지금은 외부로 보내지 않는다(Discord 2026-11-29 제거). 배치 실패·보안 경보는 운영자 메일([adminAlertMail.ts](functions/src/core/adminAlertMail.ts)).
 - Sentry는 쓰지 않는다(2026-11-24 코드·패키지 제거). 다시 붙이려면 처리방침 수탁자·국외 이전 고지부터 고친다.
 - 사용자 메시지 출력은 커스텀 토스트 — 컴포넌트에서는 `useToast().showToast`, 비-React 모듈에서는 `notifyUser`([src/lib/notify.ts](src/lib/notify.ts)). `alert()`·react-hot-toast 금지 (Phase 90에서 패키지 제거).
 

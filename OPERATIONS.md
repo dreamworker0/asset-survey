@@ -17,7 +17,7 @@
 | Secret Manager 비밀값 등록 | 사용자 | `GEMINI_API_KEY` · `GMAIL_APP_PASSWORD` · `ALIMTALK_PROXY_TOKEN` → [README](README.md#환경변수) |
 | `functions/.env` 채우기 | 사용자 + AI | [functions/.env.example](functions/.env.example) |
 | 카카오 알림톡 | 사용자 + AI | 재물조사용 템플릿 4종(@소셜프리즘 채널, 강조표기형)을 2026-11-21 등록 — 신청접수 `UO_1053`·승인 `UO_1054`·반려 `UO_1055`·중복신청 `UO_1056`. 문구는 [sendAlimtalk.ts](functions/src/services/alimtalk/sendAlimtalk.ts)와 글자 하나까지 같아야 한다(테스트가 지킨다). 검수 완료 뒤 `FUNCTIONS_ENV_FILE`에 `ALIMTALK_PROXY_URL`을 넣는다 |
-| Discord·Sentry | **쓰지 않기로 함 (2026-11-21)** | 처리방침 수탁자 목록에서 뺐다. **Sentry는 코드·패키지까지 걷어냈다(2026-11-24)** — 화면 오류는 자체 [오류 기록], 서버 경보는 운영자 메일로 간다. Discord 코드는 남아 있으니 `DISCORD_WEBHOOK_URL`을 **비워 둔다** — 넣으면 처리방침에 없는 곳으로 개인정보가 나간다. 켜려면 [PrivacyPage.tsx](src/components/auth/PrivacyPage.tsx) 목록부터 되살린다 |
+| Discord·Sentry | **쓰지 않기로 함 (2026-11-21)** | 처리방침 수탁자 목록에서 뺐다. **Sentry는 코드·패키지까지 걷어냈다(2026-11-24)** — 화면 오류는 자체 [오류 기록], 서버 경보는 운영자 메일로 간다. **Discord도 코드를 걷어냈다(2026-11-29)** — `DISCORD_WEBHOOK_URL`은 더 쓰지 않는다(`functions/.env`에 남아 있으면 지워도 된다). 다시 붙이려면 [PrivacyPage.tsx](src/components/auth/PrivacyPage.tsx) 수탁자 목록부터 고친다 |
 | 이용약관·개인정보 처리방침 검토 | 사용자 검토 | 6단계에서 재물조사 서비스용 첫 초안으로 바꿨다(차량 처리 제거, 재물·조사 기록 처리 추가). **법률 검토와 시행일 확정**이 남았다 — 시행일은 `src/lib/constants.ts`의 `TERMS_VERSION`·`PRIVACY_VERSION` |
 | Storage 버킷 리전 | 사용자 | 처리방침 제8조는 증빙서류 사본을 **미국(us-east1)**에 둔다고 적었다. 다른 리전으로 만들면 처리방침을 고친다 |
 | 앱 아이콘 교체 | **완료 (AI)** | `public/icons/`를 재물조사 아이콘(QR+체크, `app-icon.svg`에서 PNG·maskable·apple-touch 생성)으로 바꿨다 |

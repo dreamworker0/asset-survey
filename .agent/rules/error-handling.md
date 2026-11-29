@@ -20,7 +20,7 @@ description: 에러 핸들링 및 오류 보고(captureError) 의무화 규칙. 
 Sentry는 2026-11-24 걷어냈다(처리방침에 없는 외부 수탁자를 두지 않으려고). 반드시 래퍼를 쓴다:
 
 - **프론트엔드**: `captureError(error, context)` — `src/lib/monitoring.ts`. 자체 보고(`errorReport` → 슈퍼관리자 [오류 기록])로 보내고 콘솔에도 남긴다. **context 중 기능 이름(`context` 키)만 서버로 간다** — 나머지는 콘솔 진단용이다.
-- **Cloud Functions**: `captureError(error, context)` — `functions/src/core/monitoring.ts`. Discord(설정 시)로 보낸다. 로그는 호출부(`log("ERROR")` 등)가 남긴다. 사람이 꼭 알아야 하는 것은 `adminAlertMail`·`noteBatchAlert`로 메일을 보낸다.
+- **Cloud Functions**: `captureError(error, context)` — `functions/src/core/monitoring.ts`. 지금은 외부로 보내지 않는다(Sentry 2026-11-24·Discord 2026-11-29 제거). 로그는 호출부(`log("ERROR")` 등)가 남긴다. 사람이 꼭 알아야 하는 것은 `adminAlertMail`·`noteBatchAlert`로 메일을 보낸다.
 
 ```typescript
 import { captureError } from '../lib/monitoring'; // 프론트엔드 예시
