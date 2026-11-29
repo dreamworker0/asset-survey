@@ -1361,6 +1361,41 @@ describe('Firestore Security Rules for Multi-Tenant Isolation', () => {
       await assertFails(ref(admin('A')).delete());
       await assertFails(ref(emp('A', 1)).get());
     });
+
+    it('#V11b 끊긴 마감 → 마감 취소 → 다시 마감 — 마감 중에만 앞선 반영 목록을 고치고 지운다', async () => {
+      await seedSurvey();
+      const setStatus = (status: string) => testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('surveys').doc('sv1').update({ status });
+      });
+      const task = {
+        organizationId: 'org-A', surveyId: 'sv1', kind: 'move', assetId: 'org-A__1', code: '1', name: 'TV',
+        fromSpaceId: 'sp-1', toSpaceId: 'sp-2', memo: '', done: false, doneByUid: null, doneAt: null,
+      };
+      const ref = (db: ReturnType<typeof admin>) => db.collection('syncTasks').doc('sv1__move__org-A__1');
+      // 첫 마감이 반영 목록 일부만 쓰고 끊김
+      await setStatus('closing');
+      await assertSucceeds(ref(admin('A')).set(task));
+      // 마감 취소로 다시 연 동안에는 고치거나 지우지 못한다
+      await setStatus('open');
+      await assertFails(ref(admin('A')).set({ ...task, memo: '바뀜' }));
+      await assertFails(ref(admin('A')).delete());
+      // 다시 멈춘 뒤 — 바뀐 결과로 덮고, 새 결과에 없는 항목은 지운다
+      await setStatus('closing');
+      await assertSucceeds(ref(admin('A')).set({ ...task, toSpaceId: 'sp-3', memo: '바뀜' }));
+      await assertFails(ref(admin('A')).set({ ...task, done: true }));
+      await assertFails(ref(admin('A')).set({ ...task, kind: 'steal' }));
+      await assertFails(ref(admin('A')).set({ ...task, surveyId: 'sv2' }));
+      await assertFails(ref(admin('A')).set({ ...task, extra: 1 }));
+      await assertFails(ref(emp('A', 1)).set({ ...task, memo: '직원' }));
+      await assertFails(ref(emp('A', 1)).delete());
+      await assertFails(ref(admin('B')).delete());
+      await assertSucceeds(ref(admin('A')).delete());
+      // 닫힌 뒤에는 다시 불변(처리 완료 체크만)
+      await assertSucceeds(ref(admin('A')).set(task));
+      await setStatus('closed');
+      await assertFails(ref(admin('A')).set({ ...task, memo: '닫힌 뒤' }));
+      await assertFails(ref(admin('A')).delete());
+    });
   });
 
   // 직원 화면 더보기 › 기관 나가기 — 문서 삭제는 superAdmin 전용이라 본인은 소속만 비우는 update 분기를 쓴다.
