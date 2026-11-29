@@ -314,7 +314,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/notifyNewFeedback.ts` |
-| **설명** | feedbacks/{feedbackId} 생성 시 운영 채널(Discord)과 운영자 메일로 알림(메일에는 분류·기관만, 본문·연락처 없음). 작성자별·전역 일일 상한(fail-closed) |
+| **설명** | feedbacks/{feedbackId} 생성 시 운영자 메일로 알림(분류·기관만, 본문·연락처 없음). 작성자별·전역 일일 상한(fail-closed) |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
 
 ### `auditUserCreated`
@@ -355,7 +355,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/notifyNewApplication.ts` |
-| **설명** | 기관 신청(pending)/승인(approved)/거절(rejected) 상태 변화 시 이메일 및 Discord 알림 발송 |
+| **설명** | 새 기관 신청(신규 또는 재신청으로 pending이 되는 순간) 시 운영자 이메일 알림 발송. 승인·보류 알림은 Discord 전용이라 2026-11-29 걷어냈다 |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
 
 ### `notifyRoleChange`
@@ -363,7 +363,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/notifyRoleChange.ts` |
-| **설명** | superAdmin 승격 감지 시 Discord 보안 알림과 운영자 메일 발송(`core/adminAlertMail`) |
+| **설명** | superAdmin 승격 감지 시 운영자 보안 경보 메일 발송(`core/adminAlertMail`) |
 | **인증** | 시스템 자동 실행 |
 | **비고** | users/{uid} |
 

@@ -1,12 +1,11 @@
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
-import { sendDiscordAlert } from "../../core/discord";
 import { sendAdminAlertMail } from "../../core/adminAlertMail";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
 import { serviceUrl } from "../../utils/serviceUrl";
 
 export const notifyRoleChange = onDocumentWritten(
     // cloud-functions.md §3.2의 기본값(256MiB). 문서 1건만 처리한다.
-    // Discord를 비워 둔 운영에서도 경보가 닿도록 메일을 함께 보낸다(core/adminAlertMail).
+    // 보안 경보는 운영자 메일로 보낸다(core/adminAlertMail).
     { document: "users/{uid}", secrets: [GMAIL_APP_PASSWORD], memory: "256MiB" },
     async (event) => {
         const before = event.data?.before.data();
@@ -23,16 +22,6 @@ export const notifyRoleChange = onDocumentWritten(
             const email = after.email || "이메일 없음";
             const orgId = after.organizationId || "기관 없음";
             
-            await sendDiscordAlert({
-                title: `🚨 치명적 권한 변경 경고`,
-                description: `사용자 **${userName}** 에게 시스템 전체 접근 권한(\`superAdmin\`)이 부여되었습니다.\n이 변경이 의도된 권한 부여인지 즉시 확인하세요.`,
-                color: 16711680, // Error Red (16진수 FF0000)
-                fields: [
-                    { name: "사용자명", value: userName, inline: true },
-                    { name: "이메일", value: email, inline: true },
-                    { name: "추정 소속(Org ID)", value: orgId, inline: false }
-                ]
-            }).catch(e => console.error("Discord alert error:", e));
 
             await sendAdminAlertMail({
                 subject: "보안 경보: 시스템 관리자(superAdmin) 권한 부여",

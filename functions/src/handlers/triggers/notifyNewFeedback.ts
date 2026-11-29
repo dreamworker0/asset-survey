@@ -1,5 +1,5 @@
 /**
- * notifyNewFeedback — 의견 등록 시 운영자 알림(Discord + 메일)
+ * notifyNewFeedback — 의견 등록 시 운영자 알림(메일)
  *
  * Firestore `feedbacks` 컬렉션 onCreate 트리거.
  *
@@ -9,7 +9,6 @@
  */
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { getFirestore } from "firebase-admin/firestore";
-import { sendDiscordAlert } from "../../core/discord";
 import { sendAdminAlertMail } from "../../core/adminAlertMail";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
 import { serviceUrl } from "../../utils/serviceUrl";
@@ -71,18 +70,6 @@ export const notifyNewFeedback = onDocumentCreated(
 
         if (!await consumeAlertQuota((data.authorUid as string) || "")) return;
 
-        const userNameInfo = data.userName || data.authorName || "";
-        const emailInfo = data.userEmail || data.authorEmail || "";
-
-        let authorName = "이름 없음";
-        if (userNameInfo && emailInfo) {
-            authorName = `${userNameInfo} (${emailInfo})`;
-        } else if (userNameInfo) {
-            authorName = userNameInfo;
-        } else if (emailInfo) {
-            authorName = emailInfo;
-        }
-
         const category = data.category || "일반";
 
         let orgName = data.organizationName || "";
@@ -97,20 +84,7 @@ export const notifyNewFeedback = onDocumentCreated(
             }
         }
 
-        const finalAuthorDisplay = orgName ? `${authorName}\n${orgName}` : authorName;
-
-        await sendDiscordAlert({
-            title: `💡 🆕 사용자 의견 등록`,
-            description: `새로운 사용자 의견 (피드백/문의)이 등록되었습니다.`,
-            color: 16776960, // 노란색
-            fields: [
-                { name: "작성자", value: finalAuthorDisplay, inline: true },
-                { name: "분류", value: category, inline: true },
-                { name: "내용", value: message, inline: false },
-            ],
-        }).catch(e => console.error("Discord alert error:", e));
-
-        // Discord를 비워 둔 운영(OPERATIONS.md)에서도 새 의견을 알 수 있게 메일로도 알린다.
+        // 새 의견은 운영자 메일로 알린다.
         // 본문·작성자 연락처는 싣지 않는다 — 메일함에 개인정보가 쌓이지 않게, 내용은 의견 관리 화면에서 본다.
         // 쿼터(consumeAlertQuota)를 이미 통과했으므로 메일도 같은 한도 안에서만 나간다.
         await sendAdminAlertMail({

@@ -48,7 +48,7 @@ const NOISE = [
 
 ### Cloud Functions: [functions/src/core/monitoring.ts](../../../functions/src/core/monitoring.ts)
 
-서버 오류는 [오류 기록]으로 오지 않는다(함수 로그 + 설정 시 Discord). 노이즈는 호출부에서
+서버 오류는 [오류 기록]으로 오지 않는다(함수 로그뿐, 사람이 알아야 할 것은 운영자 메일). 노이즈는 호출부에서
 `log("WARNING", ...)`로 낮추는 것이 원칙이다 — `log("ERROR")`는 곧 `captureError`다
 ([helpers.ts](../../../functions/src/utils/helpers.ts)의 `isServerFailure` 기준 참고).
 

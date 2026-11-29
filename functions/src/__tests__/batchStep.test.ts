@@ -73,7 +73,7 @@ describe('batchStep', () => {
         });
     });
 
-    // Discord를 비워 둔 운영(OPERATIONS.md)에서는 captureError가 아무 데도 닿지 않는다.
+    // captureError는 외부로 보내지 않는다(core/monitoring).
     // 메일이 유일한 경보 경로이므로 "실패가 있으면 반드시 1통, 없으면 0통"을 고정한다.
     describe('운영 경보 메일', () => {
         it('실패가 없고 경고도 없으면 메일을 보내지 않는다', async () => {

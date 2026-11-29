@@ -1,8 +1,10 @@
 /**
- * notifyNewApplication — 기관 신청 시 슈퍼관리자에게 이메일 알림 및 디스코드 알림
+ * notifyNewApplication — 기관 신청 시 슈퍼관리자에게 이메일 알림
+ *
+ * 승인·보류 알림은 Discord에만 보내던 것이라 2026-11-29 Discord 코드와 함께 걷어냈다
+ * (신청자에게 가는 승인·반려 메일·알림톡은 다른 함수가 보낸다).
  */
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
-import { sendDiscordAlert } from "../../core/discord";
 import { createGmailTransporter, isGmailConfigured, systemMailFrom } from "../../core/mailer";
 import { escapeHtml } from "../../utils/helpers";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
@@ -24,23 +26,10 @@ export const notifyNewApplication = onDocumentWritten(
         const orgPhone = (after.applicantPhone as string) || "전화번호 없음";
 
         const isNewApplication = (!before && after.status === "pending") || (before?.status !== "pending" && after.status === "pending");
-        const isRejected = before?.status !== "rejected" && after.status === "rejected";
-        const isApproved = before?.status !== "approved" && after.status === "approved";
 
         // 1. 신규 기관 신청
         if (isNewApplication) {
-            // 디스코드 알림
-            await sendDiscordAlert({
-                title: `🏢 🆕 새 기관 신청 접수`,
-                description: `**${orgName}** (이름: ${applicantName}) 기관이 사용 신청을 했습니다. 관리자 대시보드에서 승인을 진행해주세요.`,
-                color: 3447003, // 파란색 계열
-                fields: [
-                    { name: "신청자 연락처", value: orgPhone, inline: true },
-                    { name: "기관 이메일", value: orgEmail, inline: true }
-                ]
-            }).catch(e => console.error("Discord alert error:", e));
-
-            // 기존 이메일 알림 로직
+            // 이메일 알림
             if (!isGmailConfigured()) {
                 console.error("GMAIL_USER 또는 GMAIL_APP_PASSWORD 환경변수가 설정되지 않았습니다.");
                 return;
@@ -107,33 +96,5 @@ export const notifyNewApplication = onDocumentWritten(
                 console.error("신청 알림 이메일 전송 실패:", (err as Error).message);
             }
         } 
-        
-        // 2. 기관 승인 보류(거절) 알림
-        else if (isRejected) {
-            // (autoVerifyDocument.ts 등의 AI 검증 사유 혹은 관리자의 수동 입력 사유)
-            const aiDetail = after.aiVerifyDetail as Record<string, unknown> | undefined;
-            const reason = (aiDetail?.reason as string | undefined) || "알수없는 사유 또는 수동 반려";
-            
-            await sendDiscordAlert({
-                title: `⛔ 🏢 기관 신청 보류(거절)`,
-                description: `**${orgName}** 기관의 가입 신청이 보류되었습니다.\n\n**사유**: ${reason}`,
-                color: 15158332, // 빨간색 계열
-                fields: [
-                    { name: "신청자", value: applicantName, inline: true }
-                ]
-            }).catch(e => console.error("Discord alert error:", e));
-        }
-
-        // 3. 기관 승인 완료 알림
-        else if (isApproved) {
-            await sendDiscordAlert({
-                title: `🎉 🏢 기관 가입 승인 완료`,
-                description: `**${orgName}** 기관이 성공적으로 계정을 발급받았습니다.`,
-                color: 5763719, // 녹색 계열 (Success)
-                fields: [
-                    { name: "신청자", value: applicantName, inline: true }
-                ]
-            }).catch(e => console.error("Discord alert error:", e));
-        }
     }
 );

@@ -11,8 +11,7 @@ import { sendAdminAlertMail } from "../core/adminAlertMail";
 /**
  * 이번 배치에서 운영자가 알아야 할 것 — 끝날 때 메일 1통으로 묶어 보낸다.
  *
- * Discord를 비워 둔 운영(OPERATIONS.md)에서는 captureError·captureWarning이 아무 데도
- * 닿지 않는다. 스텝 실패와 스텝 안의 중요한 경고(기관 파기 실패 등)를 여기에 모아 두었다가
+ * captureError·captureWarning은 외부로 보내지 않는다(core/monitoring). 스텝 실패와 스텝 안의 중요한 경고(기관 파기 실패 등)를 여기에 모아 두었다가
  * logBatchResult가 Gmail로 보낸다. 배치 하나에 메일 1통이라 기관 루프가 길어도 쏟아지지 않는다.
  *
  * 모듈 상태다. 스케줄 함수는 인스턴스 하나가 한 번에 한 배치만 돌리고, logBatchResult가 보낸 뒤
