@@ -13,9 +13,32 @@ jest.mock('firebase-admin/auth', () => ({
     })),
 }));
 
+// ── 지금의 사용자 문서 Mock ──
+// 트리거는 이벤트 값이 아니라 지금 문서로 맞춘다(2026-11-29). 기본값은 '이벤트 after와 같은 문서'이고,
+// currentDocOverride를 정하면 그 사이 문서가 바뀐 경우를 흉내 낸다(undefined면 기본값, null이면 문서 없음).
+let lastEventAfter: any = null;
+let currentDocOverride: any = undefined;
+const mockGet = jest.fn(async () => {
+    const d = currentDocOverride !== undefined ? currentDocOverride : lastEventAfter;
+    return { exists: !!d, data: () => d ?? undefined };
+});
+jest.mock('firebase-admin/firestore', () => ({
+    getFirestore: jest.fn(() => ({ doc: jest.fn(() => ({ get: mockGet })) })),
+}));
+
+const mockSendAdminAlertMail = jest.fn().mockResolvedValue(true);
+jest.mock('../core/adminAlertMail', () => ({ sendAdminAlertMail: (...a: unknown[]) => mockSendAdminAlertMail(...a) }));
+jest.mock('../core/params', () => ({ GMAIL_APP_PASSWORD: 'GMAIL_APP_PASSWORD' }));
+jest.mock('../utils/serviceUrl', () => ({ serviceUrl: () => 'https://example.test' }));
+
+let capturedOptions: any;
 jest.mock('firebase-functions/firestore', () => ({
-    onDocumentWritten: (_options: any, handler: any) => {
-        capturedHandler = handler;
+    onDocumentWritten: (options: any, handler: any) => {
+        capturedOptions = options;
+        capturedHandler = (event: any) => {
+            lastEventAfter = event.data?.after?.data() ?? null;
+            return handler(event);
+        };
     },
 }));
 
@@ -35,6 +58,7 @@ describe('setCustomClaims — Custom Claims 자동 설정', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+        currentDocOverride = undefined;
     });
 
     it('문서 삭제 시 (after=null) Claims를 빈 객체로 초기화', async () => {
@@ -208,5 +232,58 @@ describe('setCustomClaims — Custom Claims 자동 설정', () => {
 
         await expect(capturedHandler(event)).resolves.not.toThrow();
         expect(console.warn).toHaveBeenCalled();
+    });
+    // ── 2026-11-29: 실패를 삼키지 않는다(재시도·운영 경보, 지금 문서 기준) ──
+    const roleChange = (time: string) => ({
+        params: { uid: 'user-901' },
+        time,
+        data: {
+            before: { data: () => ({ role: 'admin', organizationId: 'org1' }) },
+            after: { data: () => ({ role: 'employee', organizationId: 'org1' }) },
+        },
+    });
+
+    it('재전달을 받도록 retry를 켜고, 경보 메일용 비밀값을 선언한다', () => {
+        expect(capturedOptions).toMatchObject({ document: 'users/{uid}', retry: true, secrets: ['GMAIL_APP_PASSWORD'] });
+    });
+
+    it('일시적 실패는 던져서 다시 받는다(경보 메일은 아직 안 보냄)', async () => {
+        mockSetCustomUserClaims.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { code: 'auth/internal-error' }));
+        await expect(capturedHandler(roleChange(new Date().toISOString()))).rejects.toThrow('unavailable');
+        expect(mockSendAdminAlertMail).not.toHaveBeenCalled();
+    });
+
+    it('1시간이 지나도 실패하면 재시도를 멈추고 운영자에게 경보 메일을 보낸다', async () => {
+        mockSetCustomUserClaims.mockRejectedValueOnce(Object.assign(new Error('unavailable'), { code: 'auth/internal-error' }));
+        const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+        await expect(capturedHandler(roleChange(old))).resolves.toBeUndefined();
+        expect(mockSendAdminAlertMail).toHaveBeenCalledTimes(1);
+        expect(mockSendAdminAlertMail.mock.calls[0][0]).toMatchObject({ subject: expect.stringContaining('권한') });
+        expect(mockSendAdminAlertMail.mock.calls[0][0].lines.join(' ')).toContain('user-901');
+    });
+
+    it('늦게 도착한 옛 이벤트도 지금 문서 기준으로 맞춘다(그 사이 바뀐 권한을 되돌리지 않음)', async () => {
+        // 이벤트는 admin → employee 강등이지만, 그 사이 다른 기관으로 옮겨 다시 admin이 됐다
+        currentDocOverride = { role: 'admin', organizationId: 'org2' };
+        await capturedHandler(roleChange(new Date().toISOString()));
+        expect(mockSetCustomUserClaims).toHaveBeenCalledWith('user-901', { role: 'admin', orgId: 'org2' });
+    });
+
+    it('수정 이벤트라도 지금 문서가 없으면(그 사이 삭제) Claims를 비운다', async () => {
+        currentDocOverride = null;
+        await capturedHandler(roleChange(new Date().toISOString()));
+        expect(mockSetCustomUserClaims).toHaveBeenCalledWith('user-901', {});
+    });
+
+    it('role·orgId가 그대로면 문서를 읽지도 않는다', async () => {
+        await capturedHandler({
+            params: { uid: 'user-902' },
+            time: new Date().toISOString(),
+            data: {
+                before: { data: () => ({ role: 'employee', organizationId: 'org3', name: 'a' }) },
+                after: { data: () => ({ role: 'employee', organizationId: 'org3', name: 'b' }) },
+            },
+        });
+        expect(mockGet).not.toHaveBeenCalled();
     });
 });
