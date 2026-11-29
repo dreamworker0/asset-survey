@@ -31,7 +31,7 @@ vi.mock('../../lib/firestore', async () => {
 });
 
 import * as firestore from '../../lib/firestore';
-import useAssetImport, { suggestLocationMap, reportedTotalOf } from '../../hooks/useAssetImport';
+import useAssetImport, { suggestLocationMap, reportedTotalOf, readPendingImport } from '../../hooks/useAssetImport';
 
 const space = (over: Partial<Space>): Space => ({
     id: 's1', organizationId: 'org-A', name: '공간', order: 0, managerUids: [], teamIds: [], archived: false, buildingId: null, floor: null, ...over,
@@ -48,6 +48,7 @@ const fakeFile = (size = 1000) => ({ name: '대장.xlsx', size, arrayBuffer: asy
 
 beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear(); // 멈춘 가져오기는 탭(sessionStorage)에 남는다 — 테스트끼리 섞이지 않게
     mockReadWorkbook.mockResolvedValue([{ name: '시트1', rows: ROWS }]);
     vi.mocked(firestore.getOrganization).mockResolvedValue({ id: 'org-A', name: '기관', locationSpaceMap: { 창고: 'sp-store' } } as never);
     vi.mocked(firestore.getSpaces).mockResolvedValue([
@@ -258,6 +259,79 @@ describe('useAssetImport', () => {
         await act(async () => { await result.current.goCompare(); });
         expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: '자주 쓰는 열을 연결하지 않았습니다', cancelText: '돌아가서 연결' }));
         expect(result.current.step).toBe('map');
+    });
+
+    // ── 2026-11-29: 새로고침 뒤에도 같은 기록으로 이어지고, 다시 읽지 못한 비교로는 저장하지 않는다 ──
+    it('멈춘 가져오기는 화면을 다시 열어도(새로고침) 같은 기록 ID로 이어서 저장한다', async () => {
+        const first = renderHook(() => useAssetImport());
+        await act(async () => { await first.result.current.pickFile(fakeFile()); });
+        mockConfirm.mockResolvedValueOnce(true);
+        await act(async () => { await first.result.current.goCompare(); });
+        mockConfirm.mockResolvedValueOnce(true);
+        vi.mocked(firestore.commitImport).mockRejectedValueOnce(new Error('unavailable'));
+        await act(async () => { await first.result.current.confirmImport(); });
+        expect(readPendingImport('org-A')).toMatchObject({ id: 'imp-first' });
+        first.unmount();
+
+        const again = renderHook(() => useAssetImport());
+        await act(async () => { await again.result.current.pickFile(fakeFile()); });
+        mockConfirm.mockResolvedValueOnce(true);
+        await act(async () => { await again.result.current.goCompare(); });
+        mockConfirm.mockResolvedValueOnce(true);
+        await act(async () => { await again.result.current.confirmImport(); });
+        expect(mockConfirm.mock.calls[mockConfirm.mock.calls.length - 1][0]).toMatchObject({ title: '가져오기 이어서 저장' });
+        expect(firestore.newImportId).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(firestore.commitImport).mock.calls.map((c) => c[0].importId)).toEqual(['imp-first', 'imp-first']);
+        expect(readPendingImport('org-A')).toBeNull(); // 마치면 지운다
+    });
+
+    it('멈춘 뒤 재물을 다시 읽지 못했으면, 저장을 눌러도 먼저 다시 읽기만 한다(옛 비교로 겹쳐 쓰지 않음)', async () => {
+        const { result } = renderHook(() => useAssetImport());
+        await act(async () => { await result.current.pickFile(fakeFile()); });
+        mockConfirm.mockResolvedValueOnce(true);
+        await act(async () => { await result.current.goCompare(); });
+        mockConfirm.mockResolvedValueOnce(true);
+        vi.mocked(firestore.commitImport).mockRejectedValueOnce(new Error('unavailable'));
+        vi.mocked(firestore.getAssets).mockRejectedValueOnce(new Error('offline'));
+        await act(async () => { await result.current.confirmImport(); });
+        expect(result.current.needsReload).toBe(true);
+
+        // 저장을 누르면 다시 읽기만 하고 저장하지 않는다
+        vi.mocked(firestore.getAssets).mockClear();
+        await act(async () => { await result.current.confirmImport(); });
+        expect(firestore.getAssets).toHaveBeenCalledTimes(1);
+        expect(firestore.commitImport).toHaveBeenCalledTimes(1);
+        expect(result.current.needsReload).toBe(false);
+        expect(mockShowToast).toHaveBeenLastCalledWith(expect.stringContaining('다시 저장'), 'success');
+
+        // 다시 읽었으면 이어서 저장한다
+        mockConfirm.mockResolvedValueOnce(true);
+        await act(async () => { await result.current.confirmImport(); });
+        expect(firestore.commitImport).toHaveBeenCalledTimes(2);
+        expect(result.current.step).toBe('done');
+    });
+
+    it('다시 읽기에도 실패하면 안내만 하고 여전히 저장하지 않는다', async () => {
+        const { result } = renderHook(() => useAssetImport());
+        await act(async () => { await result.current.pickFile(fakeFile()); });
+        mockConfirm.mockResolvedValueOnce(true);
+        await act(async () => { await result.current.goCompare(); });
+        mockConfirm.mockResolvedValueOnce(true);
+        vi.mocked(firestore.commitImport).mockRejectedValueOnce(new Error('unavailable'));
+        vi.mocked(firestore.getAssets).mockRejectedValueOnce(new Error('offline'));
+        await act(async () => { await result.current.confirmImport(); });
+        vi.mocked(firestore.getAssets).mockRejectedValueOnce(new Error('offline'));
+        await act(async () => { await result.current.confirmImport(); });
+        expect(result.current.needsReload).toBe(true);
+        expect(result.current.error).toContain('다시 읽지 못했습니다');
+        expect(firestore.commitImport).toHaveBeenCalledTimes(1);
+    });
+
+    it('저장소의 깨진 값은 무시한다', () => {
+        sessionStorage.setItem('assetImport.pending.org-A', '{broken');
+        expect(readPendingImport('org-A')).toBeNull();
+        sessionStorage.setItem('assetImport.pending.org-A', JSON.stringify({ key: 'k' }));
+        expect(readPendingImport('org-A')).toBeNull();
     });
 
 });
