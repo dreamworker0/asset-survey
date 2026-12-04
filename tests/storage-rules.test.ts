@@ -215,3 +215,41 @@ describe('Storage Security Rules — 조사 현장 사진', () => {
     await assertSucceeds(deleteObject(ref(as('emp_A1', 'employee', 'org-A'), PATH)));
   });
 });
+
+// 불용 결정 서류 사진 (2026-12-04) — 그 기관 관리자만 보고 올리고 지운다(서류가 관리자 전용)
+describe('Storage Security Rules — 불용 결정 서류 사진', () => {
+  let env: RulesTestEnvironment;
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const PATH = 'organizations/org-A/disposals/d1/photo-1.jpg';
+
+  beforeAll(async () => {
+    env = await initializeTestEnvironment({
+      projectId: PROJECT_ID,
+      storage: { rules: readFileSync(resolve(process.cwd(), 'storage.rules'), 'utf8'), host: '127.0.0.1', port: 9199 },
+    });
+  });
+  beforeEach(async () => { await env.clearStorage(); });
+  afterAll(async () => { await env.cleanup(); });
+
+  const as = (uid: string, role: string, orgId: string) => env.authenticatedContext(uid, { role, orgId }).storage();
+
+  it('기관 관리자는 올리고 보고 지운다', async () => {
+    await assertSucceeds(uploadBytes(ref(as('admin_A', 'admin', 'org-A'), PATH), jpg, { contentType: 'image/jpeg' }));
+    await assertSucceeds(getBytes(ref(as('admin_A', 'admin', 'org-A'), PATH)));
+    await assertSucceeds(deleteObject(ref(as('admin_A', 'admin', 'org-A'), PATH)));
+  });
+
+  it('같은 기관 직원·다른 기관 관리자는 못 보고 못 올린다', async () => {
+    await assertSucceeds(uploadBytes(ref(as('admin_A', 'admin', 'org-A'), PATH), jpg, { contentType: 'image/jpeg' }));
+    await assertFails(getBytes(ref(as('emp_A1', 'employee', 'org-A'), PATH)));
+    await assertFails(getBytes(ref(as('admin_B', 'admin', 'org-B'), PATH)));
+    await assertFails(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), 'organizations/org-A/disposals/d1/x.jpg'), jpg, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(as('admin_B', 'admin', 'org-B'), 'organizations/org-A/disposals/d1/y.jpg'), jpg, { contentType: 'image/jpeg' }));
+    await assertFails(deleteObject(ref(as('emp_A1', 'employee', 'org-A'), PATH)));
+  });
+
+  it('이미지가 아니거나 2MB 이상이면 막힌다', async () => {
+    await assertFails(uploadBytes(ref(as('admin_A', 'admin', 'org-A'), PATH), jpg, { contentType: 'application/pdf' }));
+    await assertFails(uploadBytes(ref(as('admin_A', 'admin', 'org-A'), PATH), new Uint8Array(2 * 1024 * 1024 + 1), { contentType: 'image/jpeg' }));
+  });
+});

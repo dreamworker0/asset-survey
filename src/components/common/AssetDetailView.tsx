@@ -42,6 +42,7 @@ const HISTORY_TYPE_LABEL: Record<HistoryEntry['type'], string> = {
     'import-missing': '대장에서 빠짐',
     'manual-create': '직접 등록',
     'manual-edit': '직접 고침',
+    disposal: '불용 결정',
 };
 
 /** 라벨 인쇄 대화상자 — 관리자 화면이 넘겨준다(공용 화면이 관리자 컴포넌트를 직접 부르지 않게) */
@@ -53,11 +54,16 @@ export type RenderLabelPrint = (p: {
     onReloadNeeded: () => void;
 }) => ReactNode;
 
+/** 불용 결정 칸 — 관리자 화면이 넘겨준다(2026-12-04, 라벨 인쇄와 같은 이유) */
+export type RenderDisposal = (asset: Asset) => ReactNode;
+
 interface Props {
     /** 관리자 화면 — 금액·변경 이력을 읽는다 */
     admin: boolean;
     /** 있으면 라벨 인쇄 버튼을 보인다 */
     renderLabelPrint?: RenderLabelPrint;
+    /** 있으면 불용 결정 칸을 보인다 */
+    renderDisposal?: RenderDisposal;
 }
 
 /** 마지막 확인 한 줄 — "2026-11-22 · QR" / "2026-11-20 · 조사(본관 2층 상담실)" */
@@ -69,7 +75,7 @@ function checkText(check: AssetCheck | null, spaces: Space[]): string | null {
     return `${toLocalDateStr(at)} · ${via}`;
 }
 
-export default function AssetDetailView({ admin, renderLabelPrint }: Props) {
+export default function AssetDetailView({ admin, renderLabelPrint, renderDisposal }: Props) {
     const { assetId } = useParams<{ assetId: string }>();
     const d = useAssetDetail(assetId, { admin });
     // 라벨 QR로 열었으면(TagRedirect) 방금 확인 기록을 남겼다 — 서버 시각이 돌아오기 전이라 따로 알린다
@@ -183,6 +189,8 @@ export default function AssetDetailView({ admin, renderLabelPrint }: Props) {
                 )}
                 {renderLabelPrint && a.tagId && <p className={`${sub} mt-2`}>다시 인쇄해도 같은 QR이 나옵니다(훼손된 라벨 바꿔 붙이기).</p>}
             </section>
+
+            {renderDisposal?.(a)}
 
             {admin && (
                 <section className="glass-card p-5" aria-labelledby="asset-history">

@@ -16,6 +16,7 @@ import {
     userSchema,
     spaceSchema,
     organizationSchema,
+    disposalSchema,
 } from '../../schemas';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
@@ -58,6 +59,23 @@ describe('스키마가 앱이 실제로 쓰는 필드를 모두 담는다', () =
     it('기관: 조사 방식이 컨버터를 통과하고, 모르는 값은 비운다', () => {
         expect(readThrough(organizationSchema, { name: '기관', applicantUid: 'u1', status: 'approved', surveyMode: 'solo' }).surveyMode).toBe('solo');
         expect(readThrough(organizationSchema, { name: '기관', applicantUid: 'u1', status: 'approved', surveyMode: 'anyone' }).surveyMode).toBeUndefined();
+    });
+
+    it('불용 결정 서류: 스냅샷·사진·결재 기록이 컨버터를 통과하고, 모르는 상태는 결재 중으로 본다', () => {
+        const full = readThrough(disposalSchema, {
+            organizationId: 'org1', assetId: 'org1__A-1', status: 'done',
+            snapshot: { code: 'A-1', name: '발란스바', spec: null, category: null, quantity: 1, acquiredQuantity: 1,
+                acquiredAt: '2017-11-01', usefulLife: 5, amount: 248200, spaceName: '3층', assetPhotoUrl: null },
+            approvalLine: [{ title: '담당' }], docDate: '2026-12-04', unit: '개', condition: 'worn', conditionNote: '',
+            usageHistory: '', reason: '마모', otherUse: '없음', disposalMethod: 'sell', disposalMethodNote: '', etc: '',
+            repairLimit: 1000, repairCost: null, photos: [{ url: 'u', thumbUrl: 't', path: 'p', thumbPath: 'tp' }],
+            createdByUid: 'admin-1', doneByUid: 'admin-1', syncDone: true, syncDoneByUid: 'admin-1',
+        });
+        expect(full).toMatchObject({
+            status: 'done', condition: 'worn', disposalMethod: 'sell', repairLimit: 1000, syncDone: true,
+            snapshot: { amount: 248200, usefulLife: 5 }, photos: [{ path: 'p' }], approvalLine: [{ title: '담당' }],
+        });
+        expect(readThrough(disposalSchema, { organizationId: 'org1', status: 'weird' }).status).toBe('pending');
     });
 
     it('컨버터는 스키마에 없는 키를 조용히 제거한다 — 이 테스트들이 필요한 이유', () => {

@@ -19,3 +19,6 @@ export type {
     Survey, SurveyStatus, SurveyTarget, SurveyTargetItem, Scan, ScanResult, ScanMethod, ScanCondition,
     SurveySubmission, SubmissionState, SurveyEvent, SurveyEventType, SyncTask, SyncTaskKind, SurveySummary,
 } from './survey';
+export type {
+    Disposal, DisposalStatus, DisposalCondition, DisposalMethod, DisposalPhoto, DisposalSnapshot, DisposalInput,
+} from './disposal';
