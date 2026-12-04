@@ -15,6 +15,7 @@ export * from './team';
 export * from './asset';
 export * from './survey';
 export * from './disposal';
+export * from './disposalRequest';
 export * from './dashboard';
 
 /** 이 세션에서 이미 보고한 '컬렉션|필드' — 같은 문제를 문서마다 보고하지 않는다 */

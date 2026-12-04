@@ -18,6 +18,8 @@ const EmployeeHome = lazyWithRetry(() => import('./EmployeeHome'));
 const ScanPage = lazyWithRetry(() => import('./ScanPage'));
 const MyAssets = lazyWithRetry(() => import('./MyAssets'));
 const EmployeeAssetDetail = lazyWithRetry(() => import('./EmployeeAssetDetail'));
+const DisposalRequestForm = lazyWithRetry(() => import('./disposal/DisposalRequestForm'));
+const MyDisposalRequests = lazyWithRetry(() => import('./disposal/MyDisposalRequests'));
 
 interface NavItem {
     to: string;
@@ -146,6 +148,8 @@ export default function EmployeeLayout() {
                         <Route path="scan" element={<ScanPage />} />
                         <Route path="assets" element={<MyAssets />} />
                         <Route path="assets/:assetId" element={<EmployeeAssetDetail />} />
+                        <Route path="assets/:assetId/disposal-request" element={<DisposalRequestForm />} />
+                        <Route path="disposal-requests" element={<MyDisposalRequests />} />
                         <Route path="more" element={<MorePage />} />
                         <Route path="" element={<Navigate to="home" replace />} />
                     </Routes>

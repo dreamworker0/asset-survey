@@ -75,7 +75,7 @@ export default function TermsPage() {
                                 <li>재물조사 회차 운영과 현장 QR 스캔</li>
                                 <li>공간별 조사 결과 제출·승인, 진행 현황</li>
                                 <li>조사 결과 보고서 출력(PDF/Excel)과 희망이음 반영 목록</li>
-                                <li>불용 결정 서류 출력(PDF)과 결재 완료 처리</li>
+                                <li>불용 결정 서류 출력(PDF)과 결재 완료 처리, 직원의 불용 신청과 처리 알림</li>
                                 <li>AI 기반 비영리 증빙서류 검증</li>
                             </ul>
                         </div>

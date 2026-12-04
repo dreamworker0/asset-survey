@@ -422,12 +422,20 @@ service cloud.firestore {
       function longText(v) {
         return v is string && v.size() <= 500;
       }
+      // 직원 신청에서 만든 서류(2단계) — 같은 배치에서 그 신청이 이 서류를 가리키며 '진행 중'이 되어 있어야 한다
+      function requestLinked(reqId) {
+        return getAfter(/databases/$(database)/documents/disposalRequests/$(reqId)).data.status == 'accepted'
+               && getAfter(/databases/$(database)/documents/disposalRequests/$(reqId)).data.disposalId == disposalId;
+      }
+      function requestIdValid(d) {
+        return !('requestId' in d) || d.requestId == null || (d.requestId is string && requestLinked(d.requestId));
+      }
       function disposalValid(d) {
         return d.keys().hasOnly(['organizationId', 'assetId', 'status', 'snapshot', 'approvalLine', 'docDate', 'unit',
                                  'condition', 'conditionNote', 'usageHistory', 'reason', 'otherUse', 'disposalMethod',
                                  'disposalMethodNote', 'etc', 'repairLimit', 'repairCost', 'photos', 'createdByUid',
                                  'createdAt', 'updatedAt', 'lastEditedByUid', 'doneByUid', 'doneAt', 'syncDone',
-                                 'syncDoneByUid', 'syncDoneAt'])
+                                 'syncDoneByUid', 'syncDoneAt', 'requestId'])
                && d.organizationId is string
                && d.assetId is string && d.assetId.matches(d.organizationId + '__.+')
                && d.status in ['pending', 'done']
@@ -451,20 +459,25 @@ service cloud.firestore {
       allow read: if disposalAdmin(resource.data.organizationId);
       allow create: if disposalAdmin(request.resource.data.organizationId)
                     && disposalValid(request.resource.data)
+                    && requestIdValid(request.resource.data)
                     && request.resource.data.status == 'pending'
                     && request.resource.data.createdByUid == request.auth.uid
                     && request.resource.data.createdAt == request.time
                     && request.resource.data.doneByUid == null && request.resource.data.doneAt == null
                     && request.resource.data.syncDone == false
                     && request.resource.data.syncDoneByUid == null && request.resource.data.syncDoneAt == null;
-      // 결재 중 — 서류 내용 고치기(기관·재물·작성자·결재 기록은 그대로)
+      // 결재 중 — 서류 내용 고치기(기관·재물·작성자·결재 기록은 그대로).
+      // 신청이 붙지 않은 서류에는 직원 신청을 한 번 붙일 수 있다(그 뒤로는 바꾸지 못한다)
       allow update: if disposalAdmin(resource.data.organizationId)
                     && resource.data.status == 'pending'
                     && request.resource.data.status == 'pending'
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                          'snapshot', 'approvalLine', 'docDate', 'unit', 'condition', 'conditionNote', 'usageHistory',
                          'reason', 'otherUse', 'disposalMethod', 'disposalMethodNote', 'etc', 'repairLimit',
-                         'repairCost', 'photos', 'updatedAt', 'lastEditedByUid'])
+                         'repairCost', 'photos', 'updatedAt', 'lastEditedByUid', 'requestId'])
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['requestId'])
+                        || (resource.data.get('requestId', null) == null && request.resource.data.requestId is string
+                            && requestLinked(request.resource.data.requestId)))
                     && disposalValid(request.resource.data);
       // 결재 완료 처리 — 같은 배치에서 재물이 불용이 되어 있어야 한다(completeDisposal)
       allow update: if disposalAdmin(resource.data.organizationId)
@@ -488,6 +501,74 @@ service cloud.firestore {
                     && request.resource.data.updatedAt == request.time
                     && request.resource.data.lastEditedByUid == request.auth.uid;
       allow delete: if disposalAdmin(resource.data.organizationId) && resource.data.status == 'pending';
+    }
+
+    // 불용 신청 (2026-12-04, 불용 결정 2단계) — 같은 기관 직원 누구나 재물 상세에서 신청하고, 관리자가 처리한다.
+    // 직원은 자기 신청만 읽고, 처리 전(requested)에만 취소(삭제)한다. 처리 칸은 관리자만 바꾸고, 서류와 함께
+    // 바뀌는 전이(진행 중·완료·되돌림)는 같은 배치의 서류 상태로 확인한다. 길이 상한은 src/schemas/disposalRequest.ts와 같다.
+    match /disposalRequests/{requestId} {
+      function requestAdmin(orgId) {
+        return isSuperAdmin() || isOrgAdmin(orgId);
+      }
+      function requestValid(d) {
+        return d.keys().hasOnly(['organizationId', 'assetId', 'assetCode', 'assetName', 'condition', 'conditionNote',
+                                 'reason', 'photos', 'status', 'disposalId', 'rejectReason', 'requestedByUid',
+                                 'createdAt', 'updatedAt', 'handledByUid', 'handledAt'])
+               && d.organizationId is string
+               && d.assetId is string && d.assetId.matches(d.organizationId + '__.+')
+               && d.assetCode is string && d.assetCode.size() <= 100
+               && nullableString(d.assetName, 200)
+               && d.condition in ['broken', 'worn', 'damaged', 'other']
+               && d.conditionNote is string && d.conditionNote.size() <= 100
+               && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 500
+               && d.photos is list && d.photos.size() <= 4
+               && d.status in ['requested', 'accepted', 'rejected', 'done']
+               && nullableString(d.disposalId, 100)
+               && nullableString(d.rejectReason, 200)
+               && d.requestedByUid is string
+               && d.updatedAt == request.time;
+      }
+      function disposalAfter(id) {
+        return getAfter(/databases/$(database)/documents/disposals/$(id));
+      }
+      allow read: if requestAdmin(resource.data.organizationId)
+                  || (isOrgMember(resource.data.organizationId) && resource.data.requestedByUid == request.auth.uid);
+      allow create: if isOrgMember(request.resource.data.organizationId)
+                    && requestValid(request.resource.data)
+                    && request.resource.data.status == 'requested'
+                    && request.resource.data.requestedByUid == request.auth.uid
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.disposalId == null
+                    && request.resource.data.rejectReason == null
+                    && request.resource.data.handledByUid == null
+                    && request.resource.data.handledAt == null;
+      allow update: if requestAdmin(resource.data.organizationId)
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'disposalId', 'rejectReason', 'handledByUid', 'handledAt', 'updatedAt'])
+                    && requestValid(request.resource.data)
+                    && request.resource.data.handledByUid == request.auth.uid
+                    && request.resource.data.handledAt == request.time
+                    && (
+                      // 서류로 진행 — 같은 배치에서 그 서류가 이 신청을 가리킨다(saveDisposal)
+                      (resource.data.status == 'requested' && request.resource.data.status == 'accepted'
+                        && request.resource.data.disposalId is string
+                        && disposalAfter(request.resource.data.disposalId).data.requestId == requestId)
+                      // 반려 — 사유 필수
+                      || (resource.data.status == 'requested' && request.resource.data.status == 'rejected'
+                        && request.resource.data.disposalId == null
+                        && request.resource.data.rejectReason is string && request.resource.data.rejectReason.size() > 0)
+                      // 서류 결재 완료 — 같은 배치에서 서류가 완료(completeDisposal)
+                      || (resource.data.status == 'accepted' && request.resource.data.status == 'done'
+                        && request.resource.data.disposalId == resource.data.disposalId
+                        && disposalAfter(resource.data.disposalId).data.status == 'done')
+                      // 결재 중 서류를 지움 — 새 신청으로 되돌린다(deleteDisposal)
+                      || (resource.data.status == 'accepted' && request.resource.data.status == 'requested'
+                        && request.resource.data.disposalId == null
+                        && !existsAfter(/databases/$(database)/documents/disposals/$(resource.data.disposalId)))
+                    );
+      allow delete: if isOrgMember(resource.data.organizationId)
+                    && resource.data.requestedByUid == request.auth.uid
+                    && resource.data.status == 'requested';
     }
 
     // ── 조사 회차·대상·스캔 (기획서 F10~F12) ──

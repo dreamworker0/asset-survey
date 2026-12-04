@@ -70,6 +70,20 @@ service firebase.storage {
       allow update: if false;
     }
 
+    // 불용 신청 사진(2026-12-04, 2단계) — 같은 기관 직원이 올리고, 올린 사람(uploadedBy)과 관리자만 보고 지운다.
+    // 관리자가 서류를 만들 때 이 사진을 그대로 쓴다(서류 화면·인쇄는 관리자). 기관 해지 파기 범위에 든다.
+    match /organizations/{orgId}/disposalRequests/{requestId}/{fileName} {
+      allow read: if isOrgAdmin(orgId) || isSuperAdmin()
+                  || (isOrgMember(orgId) && resource.metadata.uploadedBy == request.auth.uid);
+      allow create: if (isOrgMember(orgId) || isSuperAdmin())
+                    && request.resource.size < 2 * 1024 * 1024
+                    && isAllowedImage()
+                    && request.resource.metadata.uploadedBy == request.auth.uid;
+      allow delete: if isOrgAdmin(orgId) || isSuperAdmin()
+                    || (isOrgMember(orgId) && resource.metadata.uploadedBy == request.auth.uid);
+      allow update: if false;
+    }
+
     // 일반 피드백 이미지 업로드 (본인 폴더만)
     match /feedbacks/{userId}/{fileName} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();

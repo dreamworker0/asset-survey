@@ -47,6 +47,8 @@ export const ORG_SCOPED: ReadonlyArray<readonly [collection: string, field: stri
     ["surveyTargets", "organizationId"],
     ["surveys", "organizationId"],
     // 재물 쪽 — 이력·기록 → 금액 → 재물 → 공간 순(기록이 재물을, 재물이 공간을 가리킨다)
+    // 불용 신청(2026-12-04, 2단계) — 서류를 가리키므로 서류 앞. 사진은 아래 Storage 접두사 삭제에 든다
+    ["disposalRequests", "organizationId"],
     // 불용 결정 서류(2026-12-04) — 재물을 가리키므로 재물 앞. 사진은 아래 Storage 접두사 삭제에 든다
     ["disposals", "organizationId"],
     ["history", "organizationId"],

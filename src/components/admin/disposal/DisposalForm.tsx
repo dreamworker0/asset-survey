@@ -9,7 +9,7 @@
  * 상태와 저장은 useDisposalForm이 맡는다.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import useDisposalForm from '../../../hooks/useDisposalForm';
 import { formatAmountInput } from '../../../hooks/useAssetForm';
 import { buildDisposalSnapshot } from '../../../lib/firestore';
@@ -32,7 +32,8 @@ const toAmount = (s: string): number | null => {
 export default function DisposalForm() {
     const { assetId, disposalId } = useParams<{ assetId?: string; disposalId?: string }>();
     const navigate = useNavigate();
-    const f = useDisposalForm({ assetId, disposalId });
+    const [search] = useSearchParams();
+    const f = useDisposalForm({ assetId, disposalId, requestId: search.get('request') });
     const v = f.values;
     const fileRef = useRef<HTMLInputElement>(null);
 
@@ -128,6 +129,14 @@ export default function DisposalForm() {
                     <li>[서류 인쇄]로 불용결정신청서·물품사진·세부현황 3쪽을 PDF로 저장해 기관 전자결재에 올립니다.</li>
                     <li>결재가 끝나면 [결재 완료 처리]를 누릅니다. 재물 상태가 불용으로 바뀝니다.</li>
                 </ol>
+            )}
+            {f.request && (
+                <p className="text-sm rounded-xl p-3 text-primary-800 dark:text-primary-200 bg-primary-50 dark:bg-primary-900/20 break-keep" role="status">
+                    {f.existing
+                        ? '직원 불용 신청을 이 결재 중 서류에 붙입니다. 신청 내용(사유·사진)은 아래 칸에 직접 옮겨 적고 [저장]하세요.'
+                        : '직원 불용 신청의 물품 상태·사유·사진으로 칸을 채웠습니다. 고칠 곳을 고친 뒤 [저장]하면 신청한 직원에게 진행 중이라고 알립니다.'}
+                    {f.existing && <span className="block mt-1">신청 사유: {f.request.reason}</span>}
+                </p>
             )}
 
             <section className="glass-card p-5" aria-labelledby="disposal-auto">

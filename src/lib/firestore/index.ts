@@ -130,7 +130,15 @@ export type { ManualAssetFields } from './assets';
 export {
     newDisposalId, disposalPhotoDir, buildDisposalSnapshot, getDisposal, getPendingDisposalForAsset, listDisposals,
     uploadDisposalPhoto, removeDisposalPhotoFiles, saveDisposal, deleteDisposal, completeDisposal, setDisposalSynced,
+    ownPhotos,
 } from './disposals';
+
+// 불용 신청 (2026-12-04, 2단계) — 직원이 신청하고 관리자가 서류로 진행하거나 반려
+export {
+    newDisposalRequestId, disposalRequestPhotoDir, uploadDisposalRequestPhoto, createDisposalRequest, getDisposalRequest,
+    listMyDisposalRequests, getMyOpenRequestForAsset, listOpenDisposalRequests, listOpenRequestsForAsset,
+    rejectDisposalRequest, cancelDisposalRequest,
+} from './disposalRequests';
 
 // 재물 마지막 확인 (상시 확인 기록) — QR로 열거나 조사에서 찍을 때 남긴다
 export { recordAssetCheck, getAssetCheck, getAssetChecks, clearAssetCheckSnapshots } from './assetChecks';
