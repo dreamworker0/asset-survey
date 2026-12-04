@@ -29,7 +29,7 @@ export default function ApprovalLineSection({ form, setForm, handleSave, saving 
                     />
                 </label>
             </div>
-            <p className="text-xs text-surface-600 dark:text-surface-400 mb-4">재물조사 결과 보고서 PDF에 찍힐 결재란(종이로 결재할 때)입니다. 낮은 직급부터 적으세요(최대 5칸).</p>
+            <p className="text-xs text-surface-600 dark:text-surface-400 mb-4">재물조사 결과 보고서와 불용 결정 서류 PDF에 찍힐 결재란(종이로 결재할 때)입니다. 낮은 직급부터 적으세요(최대 5칸).</p>
 
             <div className={`space-y-2 mb-3 transition-opacity ${form.hideApprovalLine ? 'opacity-40 pointer-events-none' : ''}`}>
                 {form.approvalLine.map((item, idx) => (

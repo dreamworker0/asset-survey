@@ -59,6 +59,17 @@ service firebase.storage {
       allow update: if false;
     }
 
+    // 불용 결정 서류 사진(2026-12-04) — 기관 관리자만 보고 올리고 지운다(서류가 관리자 전용이다).
+    // 앱이 줄여(긴 변 1280px JPEG) 올리므로 2MB면 넉넉하다. 기관 해지 파기가 organizations/{기관}/ 아래를 통째로 지운다.
+    match /organizations/{orgId}/disposals/{disposalId}/{fileName} {
+      allow read: if isOrgAdmin(orgId) || isSuperAdmin();
+      allow create: if (isOrgAdmin(orgId) || isSuperAdmin())
+                    && request.resource.size < 2 * 1024 * 1024
+                    && isAllowedImage();
+      allow delete: if isOrgAdmin(orgId) || isSuperAdmin();
+      allow update: if false;
+    }
+
     // 일반 피드백 이미지 업로드 (본인 폴더만)
     match /feedbacks/{userId}/{fileName} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();

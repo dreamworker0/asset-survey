@@ -48,7 +48,7 @@ async function seedOrg(orgId: string, status: string) {
  * ORG_SCOPED에서 하나가 빠지거나 새 컬렉션이 이 목록에 빠지면 대조가 실패한다. 전에는 assetChecks·buildings·teams가
  * 이 목록에 없어 그 셋이 파기에서 빠져도 알 수 없었다.
  */
-const BY_ORG = ["notifications", "feedbacks", "syncTasks", "surveyEvents", "surveySubmissions", "scans", "surveyTargets", "surveys", "history", "imports", "assetAccounting", "assetChecks", "assets", "spaces", "buildings", "teams", "users"];
+const BY_ORG = ["notifications", "feedbacks", "syncTasks", "surveyEvents", "surveySubmissions", "scans", "surveyTargets", "surveys", "disposals", "history", "imports", "assetAccounting", "assetChecks", "assets", "spaces", "buildings", "teams", "users"];
 
 async function countAll(orgId: string): Promise<Record<string, number>> {
     const out: Record<string, number> = {};

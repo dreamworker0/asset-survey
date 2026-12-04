@@ -126,6 +126,12 @@ export {
 } from './assets';
 export type { ManualAssetFields } from './assets';
 
+// 불용 결정 서류 (2026-12-04) — 관리자가 만들어 인쇄하고, 결재가 끝나면 재물을 불용으로
+export {
+    newDisposalId, disposalPhotoDir, buildDisposalSnapshot, getDisposal, getPendingDisposalForAsset, listDisposals,
+    uploadDisposalPhoto, removeDisposalPhotoFiles, saveDisposal, deleteDisposal, completeDisposal, setDisposalSynced,
+} from './disposals';
+
 // 재물 마지막 확인 (상시 확인 기록) — QR로 열거나 조사에서 찍을 때 남긴다
 export { recordAssetCheck, getAssetCheck, getAssetChecks, clearAssetCheckSnapshots } from './assetChecks';
 export type { RecordAssetCheckInput } from './assetChecks';

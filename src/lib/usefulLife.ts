@@ -41,6 +41,19 @@ export function isUsefulLifeOver(
     return end != null && end < today;
 }
 
+/**
+ * 사용연수 — 취득일부터 기준일까지 꽉 채운 햇수(만 나이처럼 센다). 불용결정신청서의 '사용연수' 칸(2026-12-04).
+ * 취득일이 없거나 형식이 다르거나 기준일보다 뒤면 null.
+ */
+export function elapsedYears(acquiredAt: string | null | undefined, today: string = todayText()): number | null {
+    const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(acquiredAt ?? '');
+    const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+    if (!a || !t || acquiredAt! > today) return null;
+    const years = Number(t[1]) - Number(a[1]);
+    // 올해 기념일(월·일)이 아직 안 왔으면 한 해를 뺀다
+    return `${t[2]}-${t[3]}` < `${a[2]}-${a[3]}` ? years - 1 : years;
+}
+
 /** 엑셀 칸 → 햇수. "5", "5년", "5.0" 모두 5. 읽지 못하면 invalid */
 export function parseUsefulLife(value: unknown): { value: number | null; invalid: boolean } {
     if (value == null || value === '') return { value: null, invalid: false };

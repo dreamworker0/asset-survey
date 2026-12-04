@@ -98,7 +98,7 @@ export const importRecordSchema = z.object({
 });
 
 /** 변경 이력 (history/{id}) — 생성만 한다. 값은 재물 정보뿐이라 개인정보를 담지 않는다 */
-export const historyTypeSchema = z.enum(['import-change', 'import-missing', 'manual-create', 'manual-edit']);
+export const historyTypeSchema = z.enum(['import-change', 'import-missing', 'manual-create', 'manual-edit', 'disposal']);
 export const historySchema = z.object({
     organizationId: z.string().catch(''),
     assetId: z.string().catch(''),

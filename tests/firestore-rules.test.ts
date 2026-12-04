@@ -1004,6 +1004,105 @@ describe('Firestore Security Rules for Multi-Tenant Isolation', () => {
       })));
       await assertFails(db.collection('assets').doc('org-A__p-2').set(assetDoc('A', 'admin_A', { code: 'p-2', photoUrl: 123 })));
       await assertFails(emp('A', 1).collection('history').doc('h1').get());
+      // 불용 결정 서류의 결재 완료 처리 이력(2026-12-04)
+      await assertSucceeds(db.collection('history').doc('h6').set({
+        ...hist, type: 'disposal', changes: { status: { before: 'active', after: 'inactive' } }, importId: null,
+      }));
+    });
+
+    // ── 불용 결정 서류 (2026-12-04, 불용 결정 1단계) ──
+    const disposalDoc = (org: 'A' | 'B', uid: string, extra: Record<string, unknown> = {}) => ({
+      organizationId: `org-${org}`, assetId: `org-${org}__1-1-1`, status: 'pending',
+      snapshot: { code: '1-1-1', name: 'TV', spec: null, category: null, quantity: 1, acquiredQuantity: 1,
+        acquiredAt: '2021-03-13', usefulLife: 5, amount: 450000, spaceName: '101호', assetPhotoUrl: null },
+      approvalLine: [{ title: '담당' }, { title: '팀장' }], docDate: '2026-12-04', unit: '개', condition: 'broken',
+      conditionNote: '', usageHistory: '', reason: '고장', otherUse: '없음', disposalMethod: 'discard',
+      disposalMethodNote: '', etc: '', repairLimit: null, repairCost: null, photos: [],
+      createdByUid: uid, createdAt: serverTs(), updatedAt: serverTs(), lastEditedByUid: uid,
+      doneByUid: null, doneAt: null, syncDone: false, syncDoneByUid: null, syncDoneAt: null, ...extra,
+    });
+    const seedDisposal = async (id: string, org: 'A' | 'B', extra: Record<string, unknown> = {}) => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('disposals').doc(id).set({
+          ...disposalDoc(org, `admin_${org}`), createdAt: at, updatedAt: at, ...extra,
+        });
+      });
+    };
+    const stampOf = (uid: string) => ({ updatedAt: serverTs(), lastEditedByUid: uid });
+
+    it('#D1 불용 서류는 그 기관 관리자만 읽고 만든다 (금액이 있다)', async () => {
+      await assertSucceeds(admin('A').collection('disposals').doc('d1').set(disposalDoc('A', 'admin_A')));
+      await assertSucceeds(admin('A').collection('disposals').doc('d1').get());
+      await assertSucceeds(admin('A').collection('disposals').where('organizationId', '==', 'org-A').get());
+      await assertFails(emp('A', 1).collection('disposals').doc('d1').get());
+      await assertFails(emp('A', 1).collection('disposals').where('organizationId', '==', 'org-A').get());
+      await assertFails(admin('B').collection('disposals').doc('d1').get());
+      await assertFails(emp('A', 1).collection('disposals').doc('d2').set(disposalDoc('A', 'emp_A1')));
+      // 다른 기관 재물·다른 기관 이름으로는 못 만든다
+      await assertFails(admin('A').collection('disposals').doc('d3').set(disposalDoc('A', 'admin_A', { assetId: 'org-B__1-1-1' })));
+      await assertFails(admin('B').collection('disposals').doc('d4').set(disposalDoc('A', 'admin_B')));
+    });
+
+    it('#D2 새 서류는 결재 중이어야 하고 형식을 지킨다', async () => {
+      const db = admin('A');
+      await assertFails(db.collection('disposals').doc('x1').set(disposalDoc('A', 'admin_A', { status: 'done' })));
+      await assertFails(db.collection('disposals').doc('x2').set(disposalDoc('A', 'admin_A', { createdByUid: 'emp_A1' })));
+      await assertFails(db.collection('disposals').doc('x3').set(disposalDoc('A', 'admin_A', { syncDone: true })));
+      await assertFails(db.collection('disposals').doc('x4').set(disposalDoc('A', 'admin_A', { reason: '' })));
+      await assertFails(db.collection('disposals').doc('x5').set(disposalDoc('A', 'admin_A', { reason: 'a'.repeat(501) })));
+      await assertFails(db.collection('disposals').doc('x6').set(disposalDoc('A', 'admin_A', { condition: 'lost' })));
+      await assertFails(db.collection('disposals').doc('x7').set(disposalDoc('A', 'admin_A', { owner: '홍길동' })));
+      await assertFails(db.collection('disposals').doc('x8').set(disposalDoc('A', 'admin_A', { docDate: '12월 4일' })));
+      const photo = { url: 'u', thumbUrl: 't', path: 'p', thumbPath: 'tp' };
+      await assertFails(db.collection('disposals').doc('x9').set(disposalDoc('A', 'admin_A', { photos: [photo, photo, photo, photo, photo] })));
+      await assertSucceeds(db.collection('disposals').doc('ok').set(disposalDoc('A', 'admin_A', { photos: [photo, photo, photo, photo] })));
+    });
+
+    it('#D3 결재 중에는 내용을 고치고 지울 수 있지만, 기관·재물·작성자는 못 바꾼다', async () => {
+      await seedDisposal('d1', 'A');
+      const db = admin('A');
+      await assertSucceeds(db.collection('disposals').doc('d1').update({ reason: '노후', ...stampOf('admin_A') }));
+      await assertFails(db.collection('disposals').doc('d1').update({ assetId: 'org-A__9', ...stampOf('admin_A') }));
+      await assertFails(db.collection('disposals').doc('d1').update({ createdByUid: 'admin_B', ...stampOf('admin_A') }));
+      await assertFails(db.collection('disposals').doc('d1').update({ syncDone: true, ...stampOf('admin_A') }));
+      await assertFails(emp('A', 1).collection('disposals').doc('d1').update({ reason: '노후', ...stampOf('emp_A1') }));
+      await assertFails(emp('A', 1).collection('disposals').doc('d1').delete());
+      await assertSucceeds(db.collection('disposals').doc('d1').delete());
+    });
+
+    it('#D4 결재 완료 처리는 같은 배치에서 재물이 불용이 될 때만', async () => {
+      await seedAsset('org-A__1-1-1', 'A');
+      await seedDisposal('d1', 'A');
+      const db = admin('A');
+      const done = { status: 'done', doneByUid: 'admin_A', doneAt: serverTs(), ...stampOf('admin_A') };
+      // 재물을 그대로 두고 서류만 완료 — 막힌다
+      await assertFails(db.collection('disposals').doc('d1').update(done));
+      // 다른 사람 이름으로 완료 — 막힌다
+      const b1 = db.batch();
+      b1.update(db.collection('disposals').doc('d1'), { ...done, doneByUid: 'admin_B' });
+      b1.update(db.collection('assets').doc('org-A__1-1-1'), { status: 'inactive', ...stampOf('admin_A') });
+      await assertFails(b1.commit());
+      // 정상 — 서류 완료 + 재물 불용 + 이력
+      const b2 = db.batch();
+      b2.update(db.collection('disposals').doc('d1'), done);
+      b2.update(db.collection('assets').doc('org-A__1-1-1'), { status: 'inactive', ...stampOf('admin_A') });
+      b2.set(db.collection('history').doc('hd'), {
+        organizationId: 'org-A', assetId: 'org-A__1-1-1', code: '1-1-1', type: 'disposal',
+        changes: { status: { before: 'active', after: 'inactive' } }, importId: null, lastEditedByUid: 'admin_A', at: serverTs(),
+      });
+      await assertSucceeds(b2.commit());
+    });
+
+    it('#D5 결재를 마친 서류는 굳는다 — 희망이음 반영 체크만, 지울 수 없다', async () => {
+      await seedDisposal('d1', 'A', { status: 'done', doneByUid: 'admin_A', doneAt: at });
+      const db = admin('A');
+      await assertFails(db.collection('disposals').doc('d1').update({ reason: '바꿈', ...stampOf('admin_A') }));
+      await assertFails(db.collection('disposals').doc('d1').update({ status: 'pending', ...stampOf('admin_A') }));
+      await assertFails(db.collection('disposals').doc('d1').delete());
+      await assertFails(db.collection('disposals').doc('d1').update({ syncDone: true, syncDoneByUid: 'admin_B', syncDoneAt: serverTs(), ...stampOf('admin_A') }));
+      await assertSucceeds(db.collection('disposals').doc('d1').update({ syncDone: true, syncDoneByUid: 'admin_A', syncDoneAt: serverTs(), ...stampOf('admin_A') }));
+      await assertSucceeds(db.collection('disposals').doc('d1').update({ syncDone: false, syncDoneByUid: null, syncDoneAt: null, ...stampOf('admin_A') }));
+      await assertFails(emp('A', 1).collection('disposals').doc('d1').update({ syncDone: true, syncDoneByUid: 'emp_A1', syncDoneAt: serverTs(), ...stampOf('emp_A1') }));
     });
 
     it('#A7 기관의 열·위치 연결은 맵으로만 저장된다', async () => {

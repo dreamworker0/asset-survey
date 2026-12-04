@@ -2,7 +2,7 @@
  * 내용연수(내구연한) 계산 — 끝나는 날·지났는지·엑셀 칸 읽기 (2026-11-22)
  */
 import { describe, it, expect } from 'vitest';
-import { usefulLifeEnd, isUsefulLifeOver, parseUsefulLife, todayText } from '../../lib/usefulLife';
+import { usefulLifeEnd, isUsefulLifeOver, parseUsefulLife, todayText, elapsedYears } from '../../lib/usefulLife';
 
 describe('usefulLifeEnd', () => {
     it('취득일자에 햇수를 더한다', () => {
@@ -52,5 +52,23 @@ describe('parseUsefulLife', () => {
 describe('todayText', () => {
     it('현지 날짜를 YYYY-MM-DD로', () => {
         expect(todayText(new Date(2026, 10, 2))).toBe('2026-11-02');
+    });
+});
+
+describe('elapsedYears (사용연수, 2026-12-04)', () => {
+    it('기념일이 지나면 한 해를 센다', () => {
+        expect(elapsedYears('2017-11-01', '2026-11-09')).toBe(9);
+        expect(elapsedYears('2017-11-01', '2026-11-01')).toBe(9);
+    });
+    it('기념일 전이면 한 해를 빼고 센다', () => {
+        expect(elapsedYears('2017-11-10', '2026-11-09')).toBe(8);
+    });
+    it('같은 해 안이면 0', () => {
+        expect(elapsedYears('2026-03-01', '2026-11-09')).toBe(0);
+    });
+    it('취득일이 없거나 형식이 다르거나 기준일보다 뒤면 계산하지 않는다', () => {
+        expect(elapsedYears(null, '2026-11-09')).toBeNull();
+        expect(elapsedYears('2017.11.01', '2026-11-09')).toBeNull();
+        expect(elapsedYears('2027-01-01', '2026-11-09')).toBeNull();
     });
 });

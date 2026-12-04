@@ -23,6 +23,8 @@ const AssetList = lazyWithRetry(() => import('./AssetList'));
 const UnplacedAssets = lazyWithRetry(() => import('./UnplacedAssets'));
 const AssetDetail = lazyWithRetry(() => import('./AssetDetail'));
 const AssetForm = lazyWithRetry(() => import('./AssetForm'));
+const DisposalForm = lazyWithRetry(() => import('./disposal/DisposalForm'));
+const DisposalList = lazyWithRetry(() => import('./disposal/DisposalList'));
 const SurveyManager = lazyWithRetry(() => import('./SurveyManager'));
 const SurveyReport = lazyWithRetry(() => import('./SurveyReport'));
 const Settings = lazyWithRetry(() => import('./Settings'));
@@ -130,6 +132,12 @@ export default function AdminLayout() {
             to: '/admin/assets',
             label: '재물 목록',
             icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>,
+        },
+        {
+            // 불용 결정(2026-12-04) — 불용 서류 만들기·결재 완료·희망이음 반영
+            to: '/admin/disposals',
+            label: '불용 결정',
+            icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m6 4.125 2.25 2.25m0 0 2.25 2.25M12 13.875l2.25-2.25M12 13.875l-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" /></svg>,
         },
         {
             to: '/admin/import',
@@ -316,6 +324,9 @@ export default function AdminLayout() {
                                 <Route path="assets/new" element={<AssetForm />} />
                                 <Route path="assets/:assetId" element={<AssetDetail />} />
                                 <Route path="assets/:assetId/edit" element={<AssetForm />} />
+                                <Route path="assets/:assetId/disposal" element={<DisposalForm />} />
+                                <Route path="disposals" element={<DisposalList />} />
+                                <Route path="disposals/:disposalId" element={<DisposalForm />} />
                                 <Route path="import" element={<AssetImport />} />
                                 <Route path="employees" element={<EmployeeManager />} />
                                 <Route path="settings" element={<Settings />} />
