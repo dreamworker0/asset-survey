@@ -35,6 +35,9 @@ function getNotificationIcon(type?: string) {
         case 'approval': return '✅';
         case 'rejection': return '❌';
         case 'admin_notice': return '📢';
+        // 불용 신청(2026-12-04) — 새 신청(관리자) · 처리 결과(신청 직원)
+        case 'disposal_request': return '🗂️';
+        case 'disposal_result': return '🗂️';
         default: return 'ℹ️';
     }
 }

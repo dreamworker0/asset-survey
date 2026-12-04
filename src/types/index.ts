@@ -22,3 +22,4 @@ export type {
 export type {
     Disposal, DisposalStatus, DisposalCondition, DisposalMethod, DisposalPhoto, DisposalSnapshot, DisposalInput,
 } from './disposal';
+export type { DisposalRequest, DisposalRequestStatus, DisposalRequestInput } from './disposalRequest';

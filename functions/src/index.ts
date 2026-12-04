@@ -62,6 +62,8 @@ export { askAI } from "./handlers/callable/askAI";
 export { sendAdminNotice } from "./handlers/callable/sendAdminNotice";
 export { sendBroadcastNotice } from "./handlers/callable/sendBroadcastNotice";
 export { notifyNewFeedback } from "./handlers/triggers/notifyNewFeedback";
+// 불용 신청 알림(2026-12-04) — 새 신청은 관리자에게, 처리 결과는 신청 직원에게
+export { notifyDisposalRequest } from "./handlers/triggers/notifyDisposalRequest";
 export { sendFeedbackReply } from "./handlers/callable/sendFeedbackReply";
 export { submitPublicFeedback } from "./handlers/https/submitPublicFeedback";
 

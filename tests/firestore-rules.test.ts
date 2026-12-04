@@ -1105,6 +1105,142 @@ describe('Firestore Security Rules for Multi-Tenant Isolation', () => {
       await assertFails(emp('A', 1).collection('disposals').doc('d1').update({ syncDone: true, syncDoneByUid: 'emp_A1', syncDoneAt: serverTs(), ...stampOf('emp_A1') }));
     });
 
+    // ── 직원 불용 신청 (2026-12-04, 불용 결정 2단계) ──
+    const requestDoc = (org: 'A' | 'B', uid: string, extra: Record<string, unknown> = {}) => ({
+      organizationId: `org-${org}`, assetId: `org-${org}__1-1-1`, assetCode: '1-1-1', assetName: 'TV',
+      condition: 'broken', conditionNote: '', reason: '화면이 안 나옴', photos: [],
+      status: 'requested', disposalId: null, rejectReason: null, requestedByUid: uid,
+      createdAt: serverTs(), updatedAt: serverTs(), handledByUid: null, handledAt: null, ...extra,
+    });
+    const seedRequest = async (id: string, org: 'A' | 'B', uid: string, extra: Record<string, unknown> = {}) => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection('disposalRequests').doc(id).set({
+          ...requestDoc(org, uid), createdAt: at, updatedAt: at, ...extra,
+        });
+      });
+    };
+    const handledBy = (uid: string) => ({ handledByUid: uid, handledAt: serverTs(), updatedAt: serverTs() });
+
+    it('#R1 직원은 자기 이름으로 처리 대기 신청만 만든다 (처리 칸 선점 불가)', async () => {
+      const db = emp('A', 1);
+      await assertSucceeds(db.collection('disposalRequests').doc('r1').set(requestDoc('A', 'emp_A1')));
+      await assertSucceeds(admin('A').collection('disposalRequests').doc('r0').set(requestDoc('A', 'admin_A')));
+      await assertFails(db.collection('disposalRequests').doc('x1').set(requestDoc('A', 'emp_A2')));
+      await assertFails(db.collection('disposalRequests').doc('x2').set(requestDoc('A', 'emp_A1', { status: 'accepted' })));
+      await assertFails(db.collection('disposalRequests').doc('x3').set(requestDoc('A', 'emp_A1', { handledByUid: 'emp_A1' })));
+      await assertFails(db.collection('disposalRequests').doc('x4').set(requestDoc('A', 'emp_A1', { rejectReason: '셀프 반려' })));
+      await assertFails(db.collection('disposalRequests').doc('x5').set(requestDoc('A', 'emp_A1', { disposalId: 'd1' })));
+      await assertFails(db.collection('disposalRequests').doc('x6').set(requestDoc('A', 'emp_A1', { reason: '' })));
+      await assertFails(db.collection('disposalRequests').doc('x7').set(requestDoc('A', 'emp_A1', { reason: 'a'.repeat(501) })));
+      await assertFails(db.collection('disposalRequests').doc('x8').set(requestDoc('A', 'emp_A1', { amount: 450000 })));
+      const photo = { url: 'u', thumbUrl: 't', path: 'p', thumbPath: 'tp' };
+      await assertFails(db.collection('disposalRequests').doc('x9').set(requestDoc('A', 'emp_A1', { photos: [photo, photo, photo, photo, photo] })));
+      // 다른 기관 재물·다른 기관 이름으로는 못 만든다
+      await assertFails(db.collection('disposalRequests').doc('y1').set(requestDoc('A', 'emp_A1', { assetId: 'org-B__1-1-1' })));
+      await assertFails(db.collection('disposalRequests').doc('y2').set(requestDoc('B', 'emp_A1')));
+    });
+
+    it('#R2 신청은 신청자 본인과 그 기관 관리자만 읽는다', async () => {
+      await seedRequest('r1', 'A', 'emp_A1');
+      await assertSucceeds(emp('A', 1).collection('disposalRequests').doc('r1').get());
+      await assertSucceeds(emp('A', 1).collection('disposalRequests')
+        .where('organizationId', '==', 'org-A').where('requestedByUid', '==', 'emp_A1').get());
+      await assertFails(emp('A', 2).collection('disposalRequests').doc('r1').get());
+      await assertFails(emp('A', 2).collection('disposalRequests').where('organizationId', '==', 'org-A').get());
+      await assertSucceeds(admin('A').collection('disposalRequests').doc('r1').get());
+      await assertSucceeds(admin('A').collection('disposalRequests').where('organizationId', '==', 'org-A').where('status', '==', 'requested').get());
+      await assertFails(admin('B').collection('disposalRequests').doc('r1').get());
+      await assertFails(emp('B', 1).collection('disposalRequests').doc('r1').get());
+    });
+
+    it('#R3 신청자는 처리 전에만 취소하고, 상태는 못 바꾼다', async () => {
+      await seedRequest('r1', 'A', 'emp_A1');
+      await seedRequest('r2', 'A', 'emp_A1', { status: 'rejected', rejectReason: '수리', handledByUid: 'admin_A', handledAt: at });
+      await assertFails(emp('A', 1).collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: 'x', ...handledBy('emp_A1') }));
+      await assertFails(emp('A', 1).collection('disposalRequests').doc('r1').update({ reason: '바꿈', updatedAt: serverTs() }));
+      await assertFails(emp('A', 2).collection('disposalRequests').doc('r1').delete());
+      await assertFails(admin('A').collection('disposalRequests').doc('r1').delete());
+      await assertFails(emp('A', 1).collection('disposalRequests').doc('r2').delete());
+      await assertSucceeds(emp('A', 1).collection('disposalRequests').doc('r1').delete());
+    });
+
+    it('#R4 관리자 반려는 사유가 있어야 하고, 처리한 사람은 본인이어야 한다', async () => {
+      await seedRequest('r1', 'A', 'emp_A1');
+      const db = admin('A');
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: '', ...handledBy('admin_A') }));
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: 'a'.repeat(201), ...handledBy('admin_A') }));
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: '수리', ...handledBy('admin_B') }));
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: '수리', reason: '바꿈', ...handledBy('admin_A') }));
+      await assertFails(admin('B').collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: '수리', ...handledBy('admin_B') }));
+      // 서류 없이 진행 중으로 바꿀 수 없다
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'accepted', disposalId: 'd9', ...handledBy('admin_A') }));
+      await assertSucceeds(db.collection('disposalRequests').doc('r1').update({ status: 'rejected', rejectReason: '수리해서 씁니다', ...handledBy('admin_A') }));
+      // 반려한 신청은 다시 바꿀 수 없다
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'requested', rejectReason: null, ...handledBy('admin_A') }));
+    });
+
+    it('#R5 서류를 저장하면 같은 배치로 신청이 진행 중이 된다 — 서류는 그 신청을 가리켜야 한다', async () => {
+      await seedRequest('r1', 'A', 'emp_A1');
+      const db = admin('A');
+      const accepted = (did: string) => ({ status: 'accepted', disposalId: did, ...handledBy('admin_A') });
+      // 서류가 신청을 가리키지 않으면 막힌다
+      const b1 = db.batch();
+      b1.set(db.collection('disposals').doc('d1'), disposalDoc('A', 'admin_A'));
+      b1.update(db.collection('disposalRequests').doc('r1'), accepted('d1'));
+      await assertFails(b1.commit());
+      // 신청을 진행 중으로 바꾸지 않고 requestId만 붙이면 막힌다
+      await assertFails(db.collection('disposals').doc('d1').set(disposalDoc('A', 'admin_A', { requestId: 'r1' })));
+      // 정상
+      const b2 = db.batch();
+      b2.set(db.collection('disposals').doc('d1'), disposalDoc('A', 'admin_A', { requestId: 'r1' }));
+      b2.update(db.collection('disposalRequests').doc('r1'), accepted('d1'));
+      await assertSucceeds(b2.commit());
+    });
+
+    it('#R6 결재 중 서류에 신청을 한 번만 붙이고, 완료·삭제는 신청과 함께 바뀐다', async () => {
+      await seedAsset('org-A__1-1-1', 'A');
+      await seedDisposal('d1', 'A', { requestId: null });
+      await seedRequest('r1', 'A', 'emp_A1');
+      await seedRequest('r2', 'A', 'emp_A2');
+      const db = admin('A');
+      const accepted = { status: 'accepted', disposalId: 'd1', ...handledBy('admin_A') };
+      // 기존 서류에 신청 붙이기
+      const b1 = db.batch();
+      b1.update(db.collection('disposals').doc('d1'), { requestId: 'r1', reason: '고장', ...stampOf('admin_A') });
+      b1.update(db.collection('disposalRequests').doc('r1'), accepted);
+      await assertSucceeds(b1.commit());
+      // 이미 붙은 서류를 다른 신청으로 바꿀 수 없다
+      const b2 = db.batch();
+      b2.update(db.collection('disposals').doc('d1'), { requestId: 'r2', ...stampOf('admin_A') });
+      b2.update(db.collection('disposalRequests').doc('r2'), accepted);
+      await assertFails(b2.commit());
+      // 서류가 결재 중인데 신청만 완료로 바꿀 수 없다
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'done', ...handledBy('admin_A') }));
+      // 서류가 남아 있는데 신청만 처리 대기로 되돌릴 수 없다
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'requested', disposalId: null, ...handledBy('admin_A') }));
+      // 직원은 진행 중 신청을 취소할 수 없다
+      await assertFails(emp('A', 1).collection('disposalRequests').doc('r1').delete());
+      // 서류 삭제 + 신청 되돌림
+      const b3 = db.batch();
+      b3.delete(db.collection('disposals').doc('d1'));
+      b3.update(db.collection('disposalRequests').doc('r1'), { status: 'requested', disposalId: null, ...handledBy('admin_A') });
+      await assertSucceeds(b3.commit());
+    });
+
+    it('#R7 서류 결재 완료와 함께 신청도 완료된다', async () => {
+      await seedAsset('org-A__1-1-1', 'A');
+      await seedDisposal('d1', 'A', { requestId: 'r1' });
+      await seedRequest('r1', 'A', 'emp_A1', { status: 'accepted', disposalId: 'd1', handledByUid: 'admin_A', handledAt: at });
+      const db = admin('A');
+      const b = db.batch();
+      b.update(db.collection('disposals').doc('d1'), { status: 'done', doneByUid: 'admin_A', doneAt: serverTs(), ...stampOf('admin_A') });
+      b.update(db.collection('assets').doc('org-A__1-1-1'), { status: 'inactive', ...stampOf('admin_A') });
+      b.update(db.collection('disposalRequests').doc('r1'), { status: 'done', ...handledBy('admin_A') });
+      await assertSucceeds(b.commit());
+      // 완료된 신청은 되돌릴 수 없다
+      await assertFails(db.collection('disposalRequests').doc('r1').update({ status: 'requested', disposalId: null, ...handledBy('admin_A') }));
+    });
+
     it('#A7 기관의 열·위치 연결은 맵으로만 저장된다', async () => {
       const db = admin('A');
       await assertSucceeds(db.collection('organizations').doc('org-A').update({

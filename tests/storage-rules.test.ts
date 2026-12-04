@@ -253,3 +253,46 @@ describe('Storage Security Rules — 불용 결정 서류 사진', () => {
     await assertFails(uploadBytes(ref(as('admin_A', 'admin', 'org-A'), PATH), new Uint8Array(2 * 1024 * 1024 + 1), { contentType: 'image/jpeg' }));
   });
 });
+
+// 직원 불용 신청 사진 (2026-12-04, 불용 결정 2단계) — 같은 기관 직원이 자기 이름을 남겨 올리고, 본인과 관리자만 보고 지운다
+describe('Storage Security Rules — 불용 신청 사진', () => {
+  let env: RulesTestEnvironment;
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const PATH = 'organizations/org-A/disposalRequests/r1/photo-1.jpg';
+  const meta = (uid: string, contentType = 'image/jpeg') => ({ contentType, customMetadata: { uploadedBy: uid } });
+
+  beforeAll(async () => {
+    env = await initializeTestEnvironment({
+      projectId: PROJECT_ID,
+      storage: { rules: readFileSync(resolve(process.cwd(), 'storage.rules'), 'utf8'), host: '127.0.0.1', port: 9199 },
+    });
+  });
+  beforeEach(async () => { await env.clearStorage(); });
+  afterAll(async () => { await env.cleanup(); });
+
+  const as = (uid: string, role: string, orgId: string) => env.authenticatedContext(uid, { role, orgId }).storage();
+
+  it('같은 기관 직원은 자기 이름을 남겨 올리고, 본인과 관리자만 본다', async () => {
+    await assertSucceeds(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), PATH), jpg, meta('emp_A1')));
+    await assertSucceeds(getBytes(ref(as('emp_A1', 'employee', 'org-A'), PATH)));
+    await assertSucceeds(getBytes(ref(as('admin_A', 'admin', 'org-A'), PATH)));
+    await assertFails(getBytes(ref(as('emp_A2', 'employee', 'org-A'), PATH)));
+    await assertFails(getBytes(ref(as('admin_B', 'admin', 'org-B'), PATH)));
+  });
+
+  it('남의 이름·다른 기관·이미지가 아닌 파일·2MB 이상은 막힌다', async () => {
+    const other = 'organizations/org-A/disposalRequests/r1/x.jpg';
+    await assertFails(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), other), jpg, meta('emp_A2')));
+    await assertFails(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), other), jpg, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(as('emp_B1', 'employee', 'org-B'), other), jpg, meta('emp_B1')));
+    await assertFails(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), other), jpg, meta('emp_A1', 'text/html')));
+    await assertFails(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), other), new Uint8Array(2 * 1024 * 1024 + 1), meta('emp_A1')));
+  });
+
+  it('지우기는 올린 본인과 관리자만', async () => {
+    await assertSucceeds(uploadBytes(ref(as('emp_A1', 'employee', 'org-A'), PATH), jpg, meta('emp_A1')));
+    await assertFails(deleteObject(ref(as('emp_A2', 'employee', 'org-A'), PATH)));
+    await assertFails(deleteObject(ref(as('admin_B', 'admin', 'org-B'), PATH)));
+    await assertSucceeds(deleteObject(ref(as('admin_A', 'admin', 'org-A'), PATH)));
+  });
+});

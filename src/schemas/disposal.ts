@@ -82,6 +82,8 @@ export const disposalSchema = z.object({
     repairLimit: z.number().nullable().catch(null),
     repairCost: z.number().nullable().catch(null),
     photos: z.array(disposalPhotoSchema).catch([]),
+    /** 직원 불용 신청에서 만든 서류면 그 신청 ID(2단계, 2026-12-04). 관리자가 바로 만든 서류는 null */
+    requestId: z.string().nullable().optional().catch(null),
     createdByUid: z.string().catch(''),
     createdAt: timestampSchema.optional().catch(undefined),
     updatedAt: timestampSchema.optional().catch(undefined),

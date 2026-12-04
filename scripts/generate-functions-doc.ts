@@ -311,6 +311,13 @@ const FUNCTIONS: FunctionEntry[] = [
     auth: '시스템 자동 실행 (Firestore 트리거)',
   },
   {
+    name: 'notifyDisposalRequest',
+    type: 'onDocumentWritten',
+    file: 'handlers/triggers/notifyDisposalRequest.ts',
+    description: 'disposalRequests/{requestId} 쓰기 시 앱 알림+푸시. 새 신청은 기관 관리자에게(신청자별 일일 상한, fail-closed), 진행 중·반려(사유)·완료는 신청 직원에게',
+    auth: '시스템 자동 실행 (Firestore 트리거)',
+  },
+  {
     name: 'auditUserCreated',
     type: 'onDocumentCreated',
     file: 'handlers/triggers/auditLog.ts',

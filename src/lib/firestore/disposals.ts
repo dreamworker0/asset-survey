@@ -8,9 +8,13 @@
  * 사진은 Storage `organizations/{기관}/disposals/{서류 ID}/`에 둔다 — 기관 해지 파기가 이 접두사를 통째로 지운다.
  * 서류를 처음 저장하기 전에도 사진을 올릴 수 있게 서류 ID를 미리 만든다(`newDisposalId`).
  * 문서에 붙이지 않은 사진(올리고 저장하지 않고 나감)은 화면이 [취소]에서 거두고, 남은 것은 기관 해지 때 지워진다.
+ *
+ * 2단계(2026-12-04): 직원 불용 신청(disposalRequests)에서 만든 서류는 `requestId`를 갖는다. 서류를 저장·완료·삭제할 때
+ * 신청 상태를 같은 배치로 바꾼다(진행 중 · 완료 · 새 신청으로 되돌림). 서류는 신청 사진을 그대로 쓰므로,
+ * 파일은 그 서류 폴더 안의 것만 지운다(`ownPhotos`).
  */
 import {
-    collection, doc, query, where, orderBy, limit, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+    collection, doc, query, where, orderBy, limit, getDoc, getDocs, updateDoc, deleteDoc,
     writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -29,6 +33,19 @@ export const newDisposalId = (): string => doc(collection(db, 'disposals')).id;
 
 /** 서류 사진 폴더 */
 export const disposalPhotoDir = (orgId: string, disposalId: string) => `organizations/${orgId}/disposals/${disposalId}`;
+
+/** 이 서류 폴더에 올린 사진만 — 신청에서 가져온 사진 파일은 서류가 지우지 않는다 */
+export const ownPhotos = (orgId: string, disposalId: string, photos: DisposalPhoto[]): DisposalPhoto[] => {
+    const dir = `${disposalPhotoDir(orgId, disposalId)}/`;
+    // 썸네일도 함께 지우므로 둘 다 이 폴더여야 한다(썸네일이 없으면 원본만 본다)
+    return photos.filter((p) => p.path.startsWith(dir) && (!p.thumbPath || p.thumbPath.startsWith(dir)));
+};
+
+/** 신청 처리 기록 칸 — 처리한 관리자와 시각 */
+const handled = () => {
+    const now = serverTimestamp();
+    return { handledByUid: auth.currentUser?.uid ?? '', handledAt: now, updatedAt: now };
+};
 
 /** 저장할 때 재물에서 옮겨 적는 값 */
 export function buildDisposalSnapshot(
@@ -117,6 +134,8 @@ export async function uploadDisposalPhoto(orgId: string, disposalId: string, fil
 /**
  * 서류 저장 — 처음이면 만들고(결재 중), 아니면 고친다. 저장할 때마다 재물 값·결재선을 다시 옮겨 적는다.
  * 고칠 때 빠진 사진은 저장이 끝난 뒤 파일을 지운다(저장 전에 지우면 실패했을 때 서류가 없는 파일을 가리킨다).
+ * `requestId`를 주면(신청에서 만든 서류) 서류에 붙이고 같은 배치로 신청을 '진행 중'으로 바꾼다 —
+ * 새 서류이거나, 신청 없이 만든 결재 중 서류에 처음 붙일 때만.
  */
 export const saveDisposal = async (input: {
     id: string;
@@ -127,21 +146,30 @@ export const saveDisposal = async (input: {
     snapshot: DisposalSnapshot;
     approvalLine: { title: string }[];
     values: DisposalInput;
+    /** 직원 신청에서 만든 서류면 그 신청 ID */
+    requestId?: string | null;
 }): Promise<void> => {
     const { id, existing, orgId, asset, snapshot, approvalLine, values } = input;
     const now = serverTimestamp();
     const body = { snapshot, approvalLine, ...values, updatedAt: now, ...actorStamp() };
+    // 이미 다른 신청이 붙은 서류에는 붙이지 않는다(Rules도 막는다)
+    const link = input.requestId && !existing?.requestId ? input.requestId : null;
     try {
+        const batch = writeBatch(db);
         if (existing) {
-            await updateDoc(doc(db, 'disposals', id), body);
-            const kept = new Set(values.photos.map((p) => p.path));
-            removeDisposalPhotoFiles(existing.photos.filter((p) => !kept.has(p.path)));
+            batch.update(doc(db, 'disposals', id), link ? { ...body, requestId: link } : body);
         } else {
-            await setDoc(doc(db, 'disposals', id), {
-                organizationId: orgId, assetId: asset.id, status: 'pending', ...body,
+            batch.set(doc(db, 'disposals', id), {
+                organizationId: orgId, assetId: asset.id, status: 'pending', ...body, requestId: link,
                 createdByUid: auth.currentUser?.uid ?? '', createdAt: now,
                 doneByUid: null, doneAt: null, syncDone: false, syncDoneByUid: null, syncDoneAt: null,
             });
+        }
+        if (link) batch.update(doc(db, 'disposalRequests', link), { status: 'accepted', disposalId: id, ...handled() });
+        await batch.commit();
+        if (existing) {
+            const kept = new Set(values.photos.map((p) => p.path));
+            removeDisposalPhotoFiles(ownPhotos(orgId, id, existing.photos.filter((p) => !kept.has(p.path))));
         }
     } catch (error) {
         captureError(error, { context: 'saveDisposal', orgId, disposalId: id });
@@ -149,11 +177,21 @@ export const saveDisposal = async (input: {
     }
 };
 
-/** 결재 중 서류 지우기 — 사진 파일도 지운다. 결재를 마친 서류는 Rules가 막는다 */
+/**
+ * 결재 중 서류 지우기 — 이 서류 폴더의 사진 파일도 지운다. 결재를 마친 서류는 Rules가 막는다.
+ * 신청에서 만든 서류면 같은 배치로 신청을 '새 신청'으로 되돌린다.
+ */
 export const deleteDisposal = async (d: Disposal): Promise<void> => {
     try {
-        await deleteDoc(doc(db, 'disposals', d.id));
-        removeDisposalPhotoFiles(d.photos);
+        if (d.requestId) {
+            const batch = writeBatch(db);
+            batch.delete(doc(db, 'disposals', d.id));
+            batch.update(doc(db, 'disposalRequests', d.requestId), { status: 'requested', disposalId: null, ...handled() });
+            await batch.commit();
+        } else {
+            await deleteDoc(doc(db, 'disposals', d.id));
+        }
+        removeDisposalPhotoFiles(ownPhotos(d.organizationId, d.id, d.photos));
     } catch (error) {
         captureError(error, { context: 'deleteDisposal', disposalId: d.id });
         throw error;
@@ -162,7 +200,7 @@ export const deleteDisposal = async (d: Disposal): Promise<void> => {
 
 /**
  * 결재 완료 처리 — 한 배치로 ① 서류를 결재 완료로 ② 재물을 불용(inactive)으로 ③ 변경 이력(disposal)을 남긴다.
- * 재물이 이미 불용이면 서류만 완료로 바꾼다(재물·이력은 그대로).
+ * 재물이 이미 불용이면 서류만 완료로 바꾼다(재물·이력은 그대로). 신청에서 만든 서류면 신청도 '완료'로.
  */
 export const completeDisposal = async (d: Disposal, asset: Asset): Promise<void> => {
     const stamp = actorStamp();
@@ -179,6 +217,7 @@ export const completeDisposal = async (d: Disposal, asset: Asset): Promise<void>
                 changes: { status: { before: asset.status, after: 'inactive' } }, importId: null, at: now, ...stamp,
             });
         }
+        if (d.requestId) batch.update(doc(db, 'disposalRequests', d.requestId), { status: 'done', ...handled() });
         await batch.commit();
     } catch (error) {
         captureError(error, { context: 'completeDisposal', disposalId: d.id });

@@ -2,9 +2,9 @@
 
 > **자동 생성 문서** — `scripts/generate-functions-doc.ts`로 생성됨
 >
-> 마지막 업데이트: 2026. 11. 24. 오전 11:49:03
+> 마지막 업데이트: 2026. 12. 4. 오후 9:00:33
 >
-> 총 함수 수: **38개**
+> 총 함수 수: **39개**
 
 ---
 
@@ -89,7 +89,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/callable/reportClientError.ts` |
-| **설명** | 앱 화면에서 난 오류 요약(이름·문구·기능·코드·스택 앞부분·화면 경로·버전)을 받아 같은 오류끼리 `clientErrors/{묶음 열쇠}`에 횟수·처음/마지막 시각·브라우저 종류·겪은 기관과 함께 센다. Sentry를 쓰지 않아 생긴 운영 관측 공백을 메운다. 이메일·전화번호·긴 ID는 지우고 uid는 받지 않으며, 기관은 로그인 토큰에서만 읽는다. 30일 TTL(expiresAt). 로그인 전 오류도 받도록 인증·App Check를 요구하지 않고 IP당 시간당 60회·전역 시간당 600회로 막는다. 한도 초과·저장 실패도 오류를 던지지 않는다. |
+| **설명** | 앱 화면에서 난 오류 요약(이름·문구·기능·코드·스택 앞부분·화면 경로·버전)을 받아 같은 오류끼리 `clientErrors/{묶음 열쇠}`에 횟수·처음/마지막 시각·브라우저 종류·겪은 기관과 함께 센다. Sentry 없이 운영 관측을 맡는다. 이메일·전화번호·긴 ID는 지우고 uid는 받지 않으며, 기관은 로그인 토큰에서만 읽는다. 30일 TTL(expiresAt). 로그인 전 오류도 받도록 인증·App Check를 요구하지 않고 IP당 시간당 60회·전역 시간당 600회로 막는다. 한도 초과·저장 실패도 오류를 던지지 않는다. |
 | **인증** | 없음(로그인 전 화면 포함) — IP·전역 상한 |
 | **요청 파라미터** | `{ name?, message, where?, code?, stack?, path?, version? }` |
 | **반환값** | `{ ok: boolean }` |
@@ -260,7 +260,7 @@
 |------|------|
 | **파일** | `functions/src/handlers/https/submitOrgApplication.ts` |
 | **설명** | 익명(비로그인) 사용자가 기관 신청서를 제출하는 엔드포인트. 저장 전에 증빙서류를 판별해(프리스크린) 비영리 증빙이 아니면 접수하지 않는다 |
-| **인증** | 없음 (공개). App Check는 **의도적으로 끔**(`enforceAppCheck: false`) — 카카오톡 등 인앱 브라우저에서 초기화되지 않아 켜면 신청·문의가 막힌다. 이메일·IP 호출 한도로 막는다 |
+| **인증** | 없음 (공개 — App Check 보호) |
 
 ### `submitPublicFeedback`
 
@@ -268,7 +268,7 @@
 |------|------|
 | **파일** | `functions/src/handlers/https/submitPublicFeedback.ts` |
 | **설명** | 랜딩 페이지 비로그인 방문자 문의 접수 |
-| **인증** | 없음 (공개). App Check는 **의도적으로 끔**(`enforceAppCheck: false`) — 카카오톡 등 인앱 브라우저에서 초기화되지 않아 켜면 신청·문의가 막힌다. 이메일·IP 호출 한도로 막는다 |
+| **인증** | 없음 (공개 — App Check 보호) |
 
 ---
 
@@ -283,7 +283,7 @@
 | **파일** | `functions/src/handlers/scheduled/dailyNightlyBatch.ts` |
 | **설명** | 야간 배치: Firestore 백업(GCS export) → 어제 백업 완료 확인 → 시스템 관리자 운영 현황 통계 집계(system/dashboardStats) |
 | **인증** | 시스템 자동 실행 |
-| **비고** | 실패·경고(같은 날 두 번 실행)는 끝날 때 운영자 메일 1통으로 묶어 보낸다(`utils/batchStep`, `secrets: [GMAIL_APP_PASSWORD]`). schedule: "20 2 * * *" (KST 02:20). 2026-08-28 Cloud Run 비용 점검에서 일곱 스텝 통합 배치를 집계·백업·주간 유지보수 셋으로 분리(1GiB→512MiB, 재시도 범위 축소) |
+| **비고** | schedule: "20 2 * * *" (KST 02:20). 2026-08-28 Cloud Run 비용 점검에서 일곱 스텝 통합 배치를 집계·백업·주간 유지보수 셋으로 분리(1GiB→512MiB, 재시도 범위 축소) |
 
 ### `weeklyMaintenanceBatch`
 
@@ -292,7 +292,7 @@
 | **파일** | `functions/src/handlers/scheduled/weeklyMaintenanceBatch.ts` |
 | **설명** | 주간 유지보수: soft-delete 기관 30일 후 기관 데이터 전체 파기(purgeOrganizationData) → 증빙 이미지 정리 → 소속 없이 90일 넘게 쓰이지 않은 로그인 계정 정리(기본 보고만, system/authCleanup.deleteEnabled로 켬) |
 | **인증** | 시스템 자동 실행 |
-| **비고** | 실패·기관 파기 실패는 끝날 때 운영자 메일 1통으로 묶어 보낸다(`utils/batchStep`, `secrets: [GMAIL_APP_PASSWORD]`). schedule: "0 3 * * 0" (KST 일요일 03:00). 판정 기준이 30일·3년이라 매일 돌 이유가 없어 주 1회로 옮긴 것 |
+| **비고** | schedule: "0 3 * * 0" (KST 일요일 03:00). 판정 기준이 30일·3년이라 매일 돌 이유가 없어 주 1회로 옮긴 것 |
 
 ---
 
@@ -322,7 +322,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
-| **설명** | 사용자 문서 생성 이력을 감사 기록(`auditLogs`)에 기록 |
+| **설명** | 사용자 문서 생성 이력을 접속기록(accessLogs)에 기록 |
 | **인증** | 시스템 자동 실행 |
 | **비고** | users/{userId} |
 
@@ -330,7 +330,15 @@
 
 ## ✏️ Firestore onWrite
 
-> 총 4개
+> 총 5개
+
+### `notifyDisposalRequest`
+
+| 항목 | 내용 |
+|------|------|
+| **파일** | `functions/src/handlers/triggers/notifyDisposalRequest.ts` |
+| **설명** | disposalRequests/{requestId} 쓰기 시 앱 알림+푸시. 새 신청은 기관 관리자에게(신청자별 일일 상한, fail-closed), 진행 중·반려(사유)·완료는 신청 직원에게 |
+| **인증** | 시스템 자동 실행 (Firestore 트리거) |
 
 ### `autoVerifyDocument`
 
@@ -346,16 +354,15 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/setCustomClaims.ts` |
-| **설명** | users/{uid} 문서 변경 시 Firebase Auth Custom Claims (role, orgId) 자동 동기화. 이벤트 값이 아니라 지금의 사용자 문서 기준으로 맞춘다 |
+| **설명** | users/{uid} 문서 변경 시 Firebase Auth Custom Claims (role, orgId) 자동 동기화 |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
-| **실패 처리** | `retry: true` — 일시적 실패는 다시 받는다. 이벤트가 1시간을 넘으면 재시도를 멈추고 운영자 경보 메일(`GMAIL_APP_PASSWORD`). Auth 계정이 없는 UID는 건너뛴다 |
 
 ### `notifyNewApplication`
 
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/notifyNewApplication.ts` |
-| **설명** | 새 기관 신청(신규 또는 재신청으로 pending이 되는 순간) 시 운영자 이메일 알림 발송. 승인·보류 알림은 Discord 전용이라 2026-11-29 걷어냈다 |
+| **설명** | 새 기관 신청(pending이 되는 순간) 시 운영자 이메일 알림 발송 |
 | **인증** | 시스템 자동 실행 (Firestore 트리거) |
 
 ### `notifyRoleChange`
@@ -378,7 +385,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
-| **설명** | 사용자 개인정보 변경 이력을 감사 기록(`auditLogs`)에 기록 |
+| **설명** | 사용자 개인정보 변경 이력을 접속기록(accessLogs)에 기록 |
 | **인증** | 시스템 자동 실행 |
 
 ---
@@ -392,7 +399,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
-| **설명** | 사용자 문서 삭제 이력을 감사 기록(`auditLogs`)에 기록 |
+| **설명** | 사용자 문서 삭제 이력을 접속기록(accessLogs)에 기록 |
 | **인증** | 시스템 자동 실행 |
 
 ---

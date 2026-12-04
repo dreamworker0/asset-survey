@@ -17,6 +17,7 @@ import {
     spaceSchema,
     organizationSchema,
     disposalSchema,
+    disposalRequestSchema,
 } from '../../schemas';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 
@@ -76,6 +77,26 @@ describe('스키마가 앱이 실제로 쓰는 필드를 모두 담는다', () =
             snapshot: { amount: 248200, usefulLife: 5 }, photos: [{ path: 'p' }], approvalLine: [{ title: '담당' }],
         });
         expect(readThrough(disposalSchema, { organizationId: 'org1', status: 'weird' }).status).toBe('pending');
+    });
+
+    it('불용 신청: 신청·처리 기록과 사진이 컨버터를 통과하고, 모르는 값은 안전한 기본값이 된다', () => {
+        const full = readThrough(disposalRequestSchema, {
+            organizationId: 'org1', assetId: 'org1__A-1', assetCode: 'A-1', assetName: '발란스바',
+            condition: 'damaged', conditionNote: '', reason: '다리 부러짐',
+            photos: [{ url: 'u', thumbUrl: 't', path: 'p', thumbPath: 'tp' }],
+            status: 'rejected', disposalId: null, rejectReason: '수리 예정', requestedByUid: 'emp-1', handledByUid: 'admin-1',
+        });
+        expect(full).toMatchObject({
+            status: 'rejected', condition: 'damaged', rejectReason: '수리 예정', requestedByUid: 'emp-1', handledByUid: 'admin-1',
+            assetCode: 'A-1', assetName: '발란스바', photos: [{ path: 'p' }],
+        });
+        const sparse = readThrough(disposalRequestSchema, { organizationId: 'org1', status: 'weird', condition: 'weird' });
+        expect(sparse).toMatchObject({ status: 'requested', condition: 'other', photos: [], disposalId: null, rejectReason: null, handledByUid: null });
+    });
+
+    it('불용 결정 서류: 신청에서 만든 서류의 requestId가 통과하고, 없으면 null', () => {
+        expect(readThrough(disposalSchema, { organizationId: 'org1', requestId: 'r1' }).requestId).toBe('r1');
+        expect(readThrough(disposalSchema, { organizationId: 'org1', requestId: 3 }).requestId).toBeNull();
     });
 
     it('컨버터는 스키마에 없는 키를 조용히 제거한다 — 이 테스트들이 필요한 이유', () => {

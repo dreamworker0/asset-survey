@@ -2,9 +2,11 @@
  * DisposalList — 불용 결정 목록 (관리자, 2026-12-04 불용 결정 1단계)
  *
  * /admin/disposals — 결재 중 · 희망이음 반영 전 · 끝남. 새 서류는 재물 상세의 [불용 결정 서류 만들기]에서 만든다.
+ * 2단계(2026-12-04): 맨 위에 직원의 새 불용 신청(DisposalRequestSection).
  */
 import { Link } from 'react-router-dom';
 import useDisposalList from '../../../hooks/useDisposalList';
+import DisposalRequestSection from './DisposalRequestSection';
 import { conditionText } from '../../../lib/disposal/form';
 import { toDateOrNull, toLocalDateStr } from '../../../lib/dateUtils';
 import type { Disposal } from '../../../types/disposal';
@@ -61,6 +63,7 @@ export default function DisposalList() {
                     새 서류는 <Link to="/admin/assets" className="text-primary-700 dark:text-primary-300 underline">재물 목록</Link>에서 재물을 열고 [불용 결정 서류 만들기]를 누르세요.
                 </p>
             </div>
+            <DisposalRequestSection requests={l.requests} nameOf={l.nameOf} busyId={l.busyId} onReject={l.reject} />
             {section('pending', '결재 중', '기관 전자결재에 올린 서류입니다. 결재가 끝나면 서류를 열어 [결재 완료 처리]를 누르세요.', l.groups.pending, '결재 중인 서류가 없습니다.', false)}
             {section('tosync', '희망이음 반영 전', '재물은 앱에서 불용이 됐습니다. 희망이음에서도 불용으로 바꾼 뒤 체크하세요. 바꾸기 전에 대장을 다시 가져오면 운영으로 되돌아갑니다.', l.groups.toSync, '반영할 서류가 없습니다.', true)}
             {section('finished', '끝남', '결재와 희망이음 반영을 모두 마친 서류입니다. 열어서 다시 인쇄할 수 있습니다.', l.groups.finished, '아직 없습니다.', true)}
