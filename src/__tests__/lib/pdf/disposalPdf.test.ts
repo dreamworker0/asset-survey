@@ -9,7 +9,11 @@
  *   - 사람이 적은 글은 이스케이프한다
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+
+vi.mock('../../../lib/pdf/surveyReportPdf', () => ({ printWhenImagesReady: vi.fn() }));
+
 import { buildDisposalHtml, printDisposal } from '../../../lib/pdf/disposalPdf';
+import { printWhenImagesReady } from '../../../lib/pdf/surveyReportPdf';
 import type { Disposal } from '../../../types/disposal';
 
 const base: Disposal = {
@@ -65,6 +69,23 @@ describe('buildDisposalHtml', () => {
         expect(html).not.toContain('248,200');
     });
 
+    it('재물 값이 비어 있으면 빈칸이나 -로 채우고, 수리비를 적으면 과부족을 계산한다', () => {
+        const empty = {
+            ...base.snapshot, name: null, spec: null, category: null, spaceName: null, acquiredAt: null,
+            quantity: null, acquiredQuantity: null, usefulLife: null,
+        };
+        const doc = parse(buildDisposalHtml({ ...base, snapshot: empty, repairLimit: 100000, repairCost: 220000 }, '기관'));
+        const text = doc.body.textContent ?? '';
+        expect(doc.title).toContain('A-1');
+        expect(text).toContain('120,000원 초과');
+        expect(text).toContain('220,000');
+        expect(text).not.toContain('4년 초과');
+    });
+
+    it('작성일 형식이 틀리면 적힌 그대로 둔다', () => {
+        expect(parse(buildDisposalHtml({ ...base, docDate: '언젠가' }, '기관')).body.textContent).toContain('언젠가');
+    });
+
     it('사람이 적은 글은 이스케이프한다', () => {
         const html = buildDisposalHtml({ ...base, reason: '<script>alert(1)</script>' }, '기관');
         expect(html).not.toContain('<script>alert(1)</script>');
@@ -74,6 +95,22 @@ describe('buildDisposalHtml', () => {
 
 describe('printDisposal', () => {
     afterEach(() => { vi.restoreAllMocks(); });
+
+    it('새 창에 서류를 쓰고 사진이 다 뜨면 인쇄한다', () => {
+        const write = vi.fn();
+        const close = vi.fn();
+        const fake = { document: { write, close } } as unknown as Window;
+        vi.spyOn(window, 'open').mockReturnValue(fake);
+        expect(printDisposal(base, '기관')).toBe(true);
+        expect(write).toHaveBeenCalledWith(expect.stringContaining('불용결정신청서'));
+        expect(close).toHaveBeenCalled();
+        expect(printWhenImagesReady).toHaveBeenCalledWith(fake);
+    });
+
+    it('팝업이 막혀도 알림 함수가 없으면 false만 돌려준다', () => {
+        vi.spyOn(window, 'open').mockReturnValue(null);
+        expect(printDisposal(base, '기관')).toBe(false);
+    });
 
     it('팝업이 막히면 알리고 false', () => {
         vi.spyOn(window, 'open').mockReturnValue(null);
