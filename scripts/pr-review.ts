@@ -1,27 +1,50 @@
 /**
- * Gemini PR 리뷰어 — PR diff를 Gemini에 보내 리뷰 코멘트를 남긴다.
+ * PR 리뷰어 — PR diff를 모델에 보내 리뷰 코멘트를 남긴다. **쉬운 PR은 Gemini, 어려운 PR은 Claude.**
+ *
+ * 난이도는 `chooseReviewer`가 정한다(2026-12-05). 보안·데이터 경계·배포 설정(Rules·Functions·
+ * Firestore 접근 계층·스키마·워크플로·인증·동의)을 건드리거나 변경이 큰 PR은 Claude에, 나머지
+ * (화면·문서성 코드·의존성 버전 변경)는 값싼 Gemini에 보낸다. 고른 쪽 키가 없으면 다른 쪽으로 돈다.
  *
  * 범용 리뷰봇과 다른 점은 **이 저장소의 규칙을 근거로 판단한다**는 것이다. CLAUDE.md의 절대
  * 규칙과 `.agent/rules/`의 도메인 규칙을 변경 경로에 맞춰 골라 프롬프트에 넣는다(규칙 파일이
  * 단일 원본이므로 규칙을 고치면 리뷰 기준도 함께 따라온다 — 프롬프트에 규칙을 베껴 두면
  * 한쪽만 갱신돼 어긋난다).
  *
- * 실행 환경: 의존성이 없다. Node 24의 TS 타입 스트리핑과 내장 fetch만 쓴다(워크플로에서
- * `npm ci` 없이 `node scripts/gemini-pr-review.ts`로 바로 돈다 — Actions 분량 절약).
+ * 실행 환경: Node 24의 TS 타입 스트리핑으로 `node scripts/pr-review.ts`를 바로 돌린다.
  * 그래서 타입 스트리핑이 지원하지 않는 문법(enum·namespace·파라미터 프로퍼티)은 쓰지 않는다.
+ * Gemini는 내장 fetch로 부르고, Claude는 공식 SDK(`@anthropic-ai/sdk`)를 **Claude로 갈 때만**
+ * 동적으로 불러온다 — Dependabot PR(항상 쉬운 쪽)이 바꾼 SDK 버전이 키와 함께 실행되지 않게 한다.
  *
  * 실패해도 CI를 빨갛게 만들지 않는다(항상 exit 0). 리뷰는 게이트가 아니라 참고이고,
  * 실패가 일상이 되면 진짜 실패를 못 알아본다.
  *
- * 필요 환경변수: GEMINI_API_KEY(없으면 조용히 종료) · GITHUB_TOKEN · GITHUB_REPOSITORY · PR_NUMBER
+ * 필요 환경변수: GEMINI_API_KEY·ANTHROPIC_API_KEY(하나라도 있으면 돈다, 둘 다 없으면 조용히 종료)
+ *   · GITHUB_TOKEN · GITHUB_REPOSITORY · PR_NUMBER
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const MODEL = 'gemini-3.1-flash-lite';
-/** 코멘트를 새로 쌓지 않고 갈아쓰기 위한 식별자. */
+const GEMINI_MODEL = 'gemini-3.1-flash-lite';
+const CLAUDE_MODEL = 'claude-opus-5-5';
+/** 코멘트를 새로 쌓지 않고 갈아쓰기 위한 식별자 — Gemini 전용 시절 코멘트도 갈아쓰도록 값을 유지한다. */
 const MARKER = '<!-- gemini-pr-review -->';
+
+/**
+ * Claude(어려운 리뷰)로 보낼 경로 — 실수 하나가 다른 기관 데이터 노출·권한 우회·배포 사고로 이어지는 곳.
+ * 테스트 파일은 뺀다(테스트만 고친 PR까지 비싼 쪽으로 보낼 이유가 없다).
+ */
+const HARD_PATHS: { test: RegExp; label: string }[] = [
+    { test: /^(firestore|storage)\.rules$/, label: '보안 규칙' },
+    { test: /^firestore\.indexes\.json$/, label: 'Firestore 인덱스' },
+    { test: /^functions\/src\//, label: '서버 함수' },
+    { test: /^src\/lib\/firestore\//, label: 'Firestore 접근 계층' },
+    { test: /^src\/schemas\//, label: '문서 스키마' },
+    { test: /^\.github\/workflows\//, label: '워크플로' },
+    { test: /([Aa]uth|[Cc]onsent|[Pp]rivacy|legalVersions|[Aa]uditLog|src\/lib\/audit\/)/, label: '인증·동의·감사기록' },
+];
+/** 리뷰 대상 줄 수(추가+삭제)가 이보다 많으면 경로와 무관하게 Claude로 보낸다. */
+export const LARGE_CHANGE_LINES = 400;
 
 /** 비용·컨텍스트 상한. 넘으면 잘라내고 잘렸다는 사실을 리뷰 본문에 밝힌다. */
 const MAX_FILES = 60;
@@ -143,6 +166,35 @@ export function touchesCiConfig(files: PrFile[]): boolean {
     return files.some((f) => isCiConfig(f.filename));
 }
 
+const isTestFile = (name: string): boolean => /(__tests__\/|\.test\.tsx?$|^tests\/|^e2e\/)/.test(name);
+
+export interface ReviewerChoice {
+    tier: 'easy' | 'hard';
+    /** 왜 그쪽으로 보냈는가 — 코멘트에 그대로 적는다 */
+    reasons: string[];
+}
+
+/**
+ * 쉬운 리뷰(Gemini)인가 어려운 리뷰(Claude)인가 — 순수 함수.
+ *
+ * **의존성 PR은 항상 쉬운 쪽이다.** Dependabot PR은 Dependabot 시크릿만 받는데, 여기에 Claude 키를
+ * 두지 않는다 — Dependabot이 고친 SDK 버전이 키와 함께 실행되는 경로를 만들지 않기 위해서다.
+ */
+export function chooseReviewer(files: PrFile[]): ReviewerChoice {
+    if (isDepsOnly(files)) return { tier: 'easy', reasons: ['의존성 버전 변경'] };
+
+    const reviewable = files.filter((f) => !IGNORED_PATHS.some((re) => re.test(f.filename)));
+    const reasons: string[] = [];
+    for (const entry of HARD_PATHS) {
+        const hit = reviewable.find((f) => !isTestFile(f.filename) && entry.test.test(f.filename));
+        if (hit) reasons.push(`${entry.label}(${hit.filename})`);
+    }
+    const lines = reviewable.reduce((sum, f) => sum + f.additions + f.deletions, 0);
+    if (lines > LARGE_CHANGE_LINES) reasons.push(`큰 변경(${lines}줄)`);
+
+    return reasons.length > 0 ? { tier: 'hard', reasons } : { tier: 'easy', reasons: ['위험 경로 없음·작은 변경'] };
+}
+
 export function buildDiffSection(files: PrFile[]): { text: string; notes: string[] } {
     const notes: string[] = [];
     const reviewable = files.filter((f) => !IGNORED_PATHS.some((re) => re.test(f.filename)));
@@ -182,13 +234,13 @@ export function buildPrompt(opts: {
     depsOnly: boolean;
     ciConfig?: boolean;
 }): string {
-    // 워크플로·CI 설정 변경은 이 저장소에서 가장 권한이 높은 파일 종류다. 특히 리뷰 워크플로
-    // 자신이 `pull_request_target`을 쓰므로, head 체크아웃이 되살아나면 임의 코드 실행이 열린다.
+    // 워크플로·CI 설정 변경은 이 저장소에서 가장 권한이 높은 파일 종류다(시크릿을 쥔다).
     const ciFocus = [
         '',
         '이 PR은 `.github/` 설정을 건드린다. 다음을 반드시 확인하라.',
-        '- `pull_request_target` 워크플로에 PR head 체크아웃(`ref: ...head.sha`·`head.ref`)이',
-        '  추가되지 않았는가(추가되면 신뢰되지 않은 코드가 시크릿과 함께 실행된다)',
+        '- `pull_request_target`이 새로 쓰이거나, 그런 워크플로에 PR head 체크아웃(`ref: ...head.sha`·',
+        '  `head.ref`)이 추가되지 않았는가(신뢰되지 않은 코드가 시크릿과 함께 실행된다)',
+        '- 시크릿을 쥔 잡이 포크 PR에서 돌지 않게 `head.repo.full_name == github.repository`로 막혀 있는가',
         '- PR이 제어하는 텍스트(제목·본문·브랜치명)를 `${{ }}`로 `run:`에 끼워 넣지 않는가',
         '- `permissions:`가 필요 이상으로 넓어지지 않았는가',
         '- 새로 참조하는 `secrets.*`가 그 잡에 정말 필요한가',
@@ -260,7 +312,7 @@ export function buildPrompt(opts: {
 
 async function callGemini(prompt: string): Promise<string> {
     const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
         {
             method: 'POST',
             headers: {
@@ -280,6 +332,35 @@ async function callGemini(prompt: string): Promise<string> {
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
     if (!text.trim()) throw new Error('Gemini 응답이 비었습니다.');
     return text.trim();
+}
+
+/** Claude 호출 — 실제로 답한 모델 ID를 함께 돌려준다(거절되면 서버가 다른 모델로 대신 답할 수 있다). */
+async function callClaude(prompt: string): Promise<{ text: string; model: string }> {
+    // Claude로 갈 때만 SDK를 불러온다(머리 주석 참고).
+    const { default: Anthropic } = await import('@anthropic-ai/sdk');
+    const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') });
+    const message = await client.beta.messages
+        .stream({
+            model: CLAUDE_MODEL,
+            max_tokens: 32000,
+            // 거절(refusal)되면 서버가 같은 요청을 다른 모델로 다시 돌린다.
+            betas: ['server-side-fallback-2026-07-01'],
+            fallbacks: 'default',
+            thinking: { type: 'adaptive' },
+            output_config: { effort: 'high' },
+            messages: [{ role: 'user', content: prompt }],
+        })
+        .finalMessage();
+
+    if (message.stop_reason === 'refusal') {
+        throw new Error(`Claude가 리뷰를 거절했습니다(${message.stop_details?.category ?? '분류 없음'}).`);
+    }
+    const text = message.content
+        .map((b) => (b.type === 'text' ? b.text : ''))
+        .join('')
+        .trim();
+    if (!text) throw new Error(`Claude 응답이 비었습니다(stop_reason=${message.stop_reason}).`);
+    return { text, model: message.model };
 }
 
 /**
@@ -316,8 +397,10 @@ async function upsertComment(repo: string, pr: string, body: string): Promise<vo
 }
 
 async function main(): Promise<void> {
-    if (!process.env.GEMINI_API_KEY) {
-        console.log('GEMINI_API_KEY가 없어 리뷰를 건너뜁니다 — 저장소 시크릿에 등록하면 활성화됩니다.');
+    const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+    const hasClaude = Boolean(process.env.ANTHROPIC_API_KEY);
+    if (!hasGemini && !hasClaude) {
+        console.log('GEMINI_API_KEY·ANTHROPIC_API_KEY가 모두 없어 리뷰를 건너뜁니다 — 저장소 시크릿에 등록하면 활성화됩니다.');
         return;
     }
     const repo = env('GITHUB_REPOSITORY');
@@ -341,30 +424,40 @@ async function main(): Promise<void> {
             `${depsOnly ? ' · 의존성 모드' : ''}`,
     );
 
-    const review = await callGemini(
-        buildPrompt({
-            title: prData.title,
-            body: prData.body ?? '',
-            files,
-            diff,
-            claudeMd: readIfExists('CLAUDE.md'),
-            rules,
-            depsOnly,
-            ciConfig,
-        }),
-    );
+    const choice = chooseReviewer(files);
+    // 고른 쪽 키가 없으면 다른 쪽으로 돈다 — 리뷰가 아예 없는 것보다 낫다.
+    const useClaude = choice.tier === 'hard' ? hasClaude : !hasGemini;
+    const swapNote =
+        (choice.tier === 'hard') !== useClaude ? ` · ${useClaude ? 'Gemini' : 'Claude'} 키가 없어 대신 검토` : '';
+    console.log(`난이도 ${choice.tier} → ${useClaude ? 'Claude' : 'Gemini'} (${choice.reasons.join(', ')})`);
+
+    const prompt = buildPrompt({
+        title: prData.title,
+        body: prData.body ?? '',
+        files,
+        diff,
+        claudeMd: readIfExists('CLAUDE.md'),
+        rules,
+        depsOnly,
+        ciConfig,
+    });
+    const { text: review, model } = useClaude
+        ? await callClaude(prompt)
+        : { text: await callGemini(prompt), model: GEMINI_MODEL };
+    const tierLabel = choice.tier === 'hard' ? '어려운 리뷰' : '쉬운 리뷰';
 
     const footer = [
         '',
         '<sub>',
-        `\`${MODEL}\` 자동 리뷰 · 근거: CLAUDE.md + ${rules.map((r) => r.name).join(', ')}`,
+        `\`${model}\` 자동 리뷰 (${tierLabel}: ${choice.reasons.join(', ')}${swapNote})`,
+        ` · 근거: CLAUDE.md + ${rules.map((r) => r.name).join(', ')}`,
         notes.length ? ` · ${notes.join(' · ')}` : '',
         '</sub>',
         '',
         '<sub>기계 판정이라 틀릴 수 있고, **머지를 막지 않습니다**. lint·타입·테스트·Rules·E2E·번들 예산은 CI가 따로 검사합니다.</sub>',
     ].join('\n');
 
-    await upsertComment(repo, pr, `${MARKER}\n## 🤖 Gemini 코드 리뷰\n\n${review}\n${footer}`);
+    await upsertComment(repo, pr, `${MARKER}\n## 🤖 ${useClaude ? 'Claude' : 'Gemini'} 코드 리뷰\n\n${review}\n${footer}`);
 }
 
 // 직접 실행일 때만 돈다 — 순수 함수를 단위 테스트에서 import할 수 있게 분리한다.
@@ -377,7 +470,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         // (이 저장소가 Phase 114에서 겪은 fail-open과 같은 함정이다). Actions 주석으로 남겨
         // 실행 요약에 뜨게 하되 잡은 초록으로 끝낸다.
         const msg = err instanceof Error ? err.message : String(err);
-        console.log(`::warning title=Gemini 리뷰 실패::${msg.replace(/\r?\n/g, ' ')}`);
-        console.warn(`Gemini 리뷰 실패(무시하고 종료): ${msg}`);
+        console.log(`::warning title=PR 리뷰 실패::${msg.replace(/\r?\n/g, ' ')}`);
+        console.warn(`PR 리뷰 실패(무시하고 종료): ${msg}`);
     });
 }

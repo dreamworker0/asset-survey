@@ -22,12 +22,17 @@ description: 차량운행일지 GitHub Actions 기반 CI/CD 파이프라인 규�
    - **트리거**: PR 생성
    - **목적**: PR에서 변경된 내용을 임시 Firebase Hosting URL로 배포하여 시각적 검증
 
-### 1.1 `gemini-review.yml` (PR 자동 코드 리뷰) — 게이트가 아니다
+### 1.1 `pr-review.yml` (PR 자동 코드 리뷰) — 게이트가 아니다
 
-`scripts/gemini-pr-review.ts`가 PR diff를 Gemini(`gemini-3.1-flash-lite`)에 보내 리뷰 코멘트를
-남긴다. 범용 리뷰봇과 다른 점은 **CLAUDE.md와 `.agent/rules/`를 변경 경로에 맞춰 골라
-프롬프트에 싣는다**는 것이다(규칙 파일이 단일 원본이므로 규칙을 고치면 리뷰 기준도 따라온다).
+`scripts/pr-review.ts`가 PR diff를 모델에 보내 리뷰 코멘트를 남긴다. **쉬운 PR은 Gemini
+(`gemini-3.1-flash-lite`), 어려운 PR은 Claude(`claude-opus-5-5`)** 가 본다(2026-12-05). 범용
+리뷰봇과 다른 점은 **CLAUDE.md와 `.agent/rules/`를 변경 경로에 맞춰 골라 프롬프트에 싣는다**는
+것이다(규칙 파일이 단일 원본이므로 규칙을 고치면 리뷰 기준도 따라온다).
 
+- **난이도는 `chooseReviewer`가 정한다.** 보안 규칙·인덱스·서버 함수·Firestore 접근 계층·스키마·
+  워크플로·인증/동의/감사기록 경로(테스트 파일 제외)를 건드리거나, 리뷰 대상 변경이 400줄을
+  넘으면 어려운 리뷰다. 의존성 버전 변경 PR은 항상 쉬운 리뷰다. 왜 그쪽으로 보냈는지는 코멘트
+  꼬리에 적힌다. 고른 쪽 키가 없으면 다른 쪽 키로 대신 검토한다.
 - **머지를 막지 않는다.** 실패해도 항상 exit 0이고 필수 체크로 걸지 않는다. 기계 판정을
   게이트로 쓰면 실패가 일상이 되어 진짜 실패를 못 알아본다. 판정의 축은 CI(lint·타입·테스트·
   Rules·E2E·번들 예산·CodeQL)에 그대로 둔다.
@@ -40,25 +45,26 @@ description: 차량운행일지 GitHub Actions 기반 CI/CD 파이프라인 규�
   토큰은 남의 코멘트도 수정한다). 봇 작성자로 걸러 찾고, 없으면 새로 만든다.
 - **프롬프트가 CI 중복 지적을 금지한다.** 포맷·미사용 변수·타입 오류·테스트 실패·번들 크기는
   이미 게이트가 막으므로 리뷰에 적으면 노이즈다.
-- **`GEMINI_API_KEY` 저장소 시크릿이 필요하다.** 없으면 조용히 건너뛴다(워크플로는 초록).
-  Functions가 쓰는 Secret Manager 키와는 별개 키를 쓴다 — 사고 범위를 분리한다.
+- **키: 저장소 시크릿 `GEMINI_API_KEY`·`ANTHROPIC_API_KEY`, Dependabot 시크릿 `GEMINI_API_KEY`만.**
+  둘 다 없으면 조용히 건너뛴다(워크플로는 초록). Functions가 쓰는 Secret Manager 키와는 별개 키를
+  쓴다 — 사고 범위를 분리한다. Dependabot 시크릿에 Claude 키를 두지 않는 이유는 아래에 있다.
 
-**⚠️ `pull_request_target`을 `pull_request`로 바꾸지 말 것.** GitHub는 Dependabot·포크 PR에
-시크릿을 주지 않으므로 `pull_request`로 두면 정작 의존성 PR에서 리뷰가 조용히 아무것도 하지
-않는다(실패도 아니라 알아채기 어렵다). 대신 `pull_request_target`은 base 컨텍스트에서 돌기
-때문에 **PR head 코드를 절대 실행해서는 안 된다** — 그래서 이 워크플로는 체크아웃에 `ref`를
-주지 않고(base만 받는다), 의존성 설치·빌드·테스트를 일절 돌리지 않으며, PR 내용은 API로 받은
-diff 텍스트로만 다룬다. 이 조건 중 하나라도 깨면 임의 코드 실행 경로가 열린다.
+**트리거는 `pull_request`다(2026-12-05 `pull_request_target`에서 바꿈).** GitHub이 공개 저장소의
+`pull_request_target`을 기본 정책으로 막아 2026-12-04부터 리뷰가 매번 startup_failure였다. 정책을
+풀어 보안 기본값을 낮추는 대신 `pull_request`로 옮겼다. 그 대가로:
 
-**이 워크플로는 자기 자신을 바꾸는 PR을 리뷰하지 못한다.** `pull_request_target`은 워크플로
-정의를 **base(master)에서** 가져오므로, master에 아직 없는 워크플로는 그것을 추가하는 PR에서
-실행되지 않고(Actions에 실행 기록조차 남지 않는다), 워크플로를 수정하는 PR에서도 **수정 전
-버전**이 돈다. 고장이 아니라 head 코드를 실행하지 않는다는 안전 성질의 이면이다. 그래서
-`gemini-review.yml`이나 `scripts/gemini-pr-review.ts`를 고치는 PR은 사람이 검토해야 하고,
-변경 효과는 머지 이후 **다음** PR에서 처음 확인된다.
+- `pull_request`는 **PR head의 워크플로·스크립트를 시크릿과 함께 실행한다.** 그래서 잡에
+  `head.repo.full_name == github.repository`를 걸어 이 저장소에 브랜치를 올릴 수 있는 사람(이미
+  신뢰된 사람)의 PR만 돌린다. 포크 PR은 잡이 돌지 않는다. 이 조건을 빼면 포크 PR이 스크립트를
+  고쳐 키를 빼 갈 수 있다.
+- Dependabot PR은 Dependabot 시크릿만 받는다. Dependabot은 `package-lock.json`을 바꾸므로, 거기
+  Claude 키를 두면 Dependabot이 올린 SDK 버전이 키와 함께 실행된다. 스크립트는 의존성 PR을 항상
+  Gemini로 보내고 Claude SDK는 Claude로 갈 때만 동적으로 불러온다.
+- `npm ci`는 `--ignore-scripts`로 돌려 의존성 설치 스크립트를 실행하지 않는다.
+- 워크플로·스크립트를 고치는 PR은 **그 PR에서 바뀐 버전이 돈다**(예전 `pull_request_target`
+  시절과 반대). 변경 효과를 그 PR에서 바로 확인할 수 있다.
 
-스크립트는 **의존성이 없다** — Node 24의 TS 타입 스트리핑과 내장 `fetch`만 쓰므로 워크플로에
-`npm ci`가 없다(리뷰 1회당 20초 이상 절약). 그래서 타입 스트리핑이 지원하지 않는 문법
+스크립트는 Node 24의 TS 타입 스트리핑으로 바로 돈다. 그래서 타입 스트리핑이 지원하지 않는 문법
 (enum·namespace·파라미터 프로퍼티)은 이 파일에 쓸 수 없다.
 
 ---
@@ -138,7 +144,7 @@ Actions 화면이 비어 있는 것이 정상이고, 배포를 기다리면 오�
 
 - **시크릿을 쥔 잡의 `if:`에는 항상 두 자물쇠를 건다.** `workflow_run.event == 'push'`(포크 PR발 실행은 `pull_request`라 잘린다) + `workflow_run.head_repository.full_name == github.repository`
 - GitHub 기본값 `fork-pr-contributor-approval: first_time_contributors`를 방벽으로 치지 않는다. **한 번 머지된 계정에는 걸리지 않고**, 승인 버튼은 "배포하겠다"가 아니라 "CI 돌려보겠다"는 뜻으로 눌린다
-- `pull_request_target`은 **PR head를 절대 체크아웃·실행하지 않을 때만** 쓴다([gemini-review.yml](../../.github/workflows/gemini-review.yml)이 그 예 — `ref` 미지정 + 의존성 설치 없음)
+- `pull_request_target`은 **PR head를 절대 체크아웃·실행하지 않을 때만** 쓴다. 공개 저장소에서는 GitHub 기본 정책이 막으므로(2026-12-04) 새로 쓰지 않는다 — 시크릿이 필요한 PR 잡은 [pr-review.yml](../../.github/workflows/pr-review.yml)처럼 `pull_request` + 같은 저장소 조건으로 만든다
 - 새 워크플로에 시크릿을 붙일 때는 [preview.yml](../../.github/workflows/preview.yml)의 `github.event.pull_request.head.repo.full_name == github.repository`를 본뜬다
 
 ## 2. 배포 및 의존성 환경
