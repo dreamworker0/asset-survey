@@ -15,9 +15,9 @@
 ## 개발 환경 세팅
 
 ```bash
-# 1. Node.js 22 LTS (CI 기준). fnm이 있으면:
-fnm use 22
-npm run check:node   # 현재 Node 메이저가 22인지 확인 (불일치 시 경고)
+# 1. Node.js 24 (CI 기준). fnm이 있으면:
+fnm use 24
+npm run check:node   # 현재 Node 메이저가 24인지 확인 (불일치 시 경고)
 
 # 2. 의존성 설치 — npm 10으로 lockfile 그대로 (npm 11이 만든 lockfile은 CI의 npm ci를 깬다)
 npx -y npm@10 ci
