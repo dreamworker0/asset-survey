@@ -15,6 +15,7 @@
 | Google 로그인 사용 설정, OAuth 동의 화면 | 사용자 | **기본 주소부터** OAuth 클라이언트에 등록해야 한다 — 2.5의 2번. 전용 도메인을 정하면 같은 자리에 그 도메인도 추가 |
 | App Check 키(Fraud Defense) | 사용자 + AI | 클래식 reCAPTCHA v3는 지원이 끝났다. 2.5의 3번 |
 | Secret Manager 비밀값 등록 | 사용자 | `GEMINI_API_KEY` · `GMAIL_APP_PASSWORD` · `ALIMTALK_PROXY_TOKEN` → [README](README.md#환경변수) |
+| PR 자동 리뷰 키(GitHub 시크릿) | 사용자 | 저장소 시크릿 `GEMINI_API_KEY`(쉬운 리뷰)·`ANTHROPIC_API_KEY`(어려운 리뷰), Dependabot 시크릿 `GEMINI_API_KEY`만. 앱의 Secret Manager 키와 다른 키를 쓴다 → [ci-cd.md §1.1](.agent/rules/ci-cd.md) |
 | `functions/.env` 채우기 | 사용자 + AI | [functions/.env.example](functions/.env.example) |
 | 카카오 알림톡 | 사용자 + AI | 재물조사용 템플릿 4종(@소셜프리즘 채널, 강조표기형)을 2026-11-21 등록 — 신청접수 `UO_1053`·승인 `UO_1054`·반려 `UO_1055`·중복신청 `UO_1056`. 문구는 [sendAlimtalk.ts](functions/src/services/alimtalk/sendAlimtalk.ts)와 글자 하나까지 같아야 한다(테스트가 지킨다). 검수 완료 뒤 `FUNCTIONS_ENV_FILE`에 `ALIMTALK_PROXY_URL`을 넣는다 |
 | Discord·Sentry | **쓰지 않기로 함 (2026-11-21)** | 처리방침 수탁자 목록에서 뺐다. **Sentry는 코드·패키지까지 걷어냈다(2026-11-24)** — 화면 오류는 자체 [오류 기록], 서버 경보는 운영자 메일로 간다. **Discord도 코드를 걷어냈다(2026-11-29)** — `DISCORD_WEBHOOK_URL`은 더 쓰지 않는다(`functions/.env`에 남아 있으면 지워도 된다). 다시 붙이려면 [PrivacyPage.tsx](src/components/auth/PrivacyPage.tsx) 수탁자 목록부터 고친다 |

@@ -1,4 +1,4 @@
-// Gemini PR 리뷰어(gemini-pr-review.ts)의 순수 헬퍼 단위 테스트.
+// PR 리뷰어(pr-review.ts)의 순수 헬퍼 단위 테스트.
 // 규칙 선택·의존성 모드 판정·diff 상한은 프롬프트 비용과 리뷰 품질을 동시에 좌우하므로 고정한다.
 import { describe, it, expect } from 'vitest';
 import {
@@ -7,8 +7,10 @@ import {
     touchesCiConfig,
     buildDiffSection,
     buildPrompt,
+    chooseReviewer,
+    LARGE_CHANGE_LINES,
     type PrFile,
-} from '../gemini-pr-review';
+} from '../pr-review';
 
 /** 테스트용 PR 파일 한 건. patch 길이만 중요한 경우 내용은 채움 문자로 만든다. */
 function file(filename: string, patchLen = 10, status = 'modified'): PrFile {
@@ -191,5 +193,48 @@ describe('buildPrompt', () => {
     it('.github/ 변경이 없으면 CI 초점을 붙이지 않는다', () => {
         const p = buildPrompt({ ...base, depsOnly: false, ciConfig: false });
         expect(p).not.toContain('pull_request_target');
+    });
+});
+
+describe('chooseReviewer — 쉬운 리뷰(Gemini)와 어려운 리뷰(Claude) 가르기', () => {
+    /** 줄 수를 정할 수 있는 PR 파일 */
+    const changed = (filename: string, lines = 10): PrFile =>
+        ({ filename, status: 'modified', additions: lines, deletions: 0, patch: 'x' });
+
+    it('화면만 조금 고친 PR은 쉬운 리뷰다', () => {
+        expect(chooseReviewer([changed('src/components/admin/AssetList.tsx', 40)]).tier).toBe('easy');
+    });
+
+    it.each([
+        ['firestore.rules', '보안 규칙'],
+        ['functions/src/handlers/callable/foo.ts', '서버 함수'],
+        ['src/lib/firestore/assets.ts', 'Firestore 접근 계층'],
+        ['src/schemas/asset.ts', '문서 스키마'],
+        ['.github/workflows/ci.yml', '워크플로'],
+        ['src/components/auth/ConsentModal.tsx', '인증·동의·감사기록'],
+    ])('%s를 건드리면 어려운 리뷰이고 이유에 적힌다', (path, label) => {
+        const choice = chooseReviewer([changed(path, 3)]);
+        expect(choice.tier).toBe('hard');
+        expect(choice.reasons.join(' ')).toContain(label);
+    });
+
+    it('위험 경로라도 테스트 파일만 고쳤으면 쉬운 리뷰다', () => {
+        expect(chooseReviewer([changed('functions/src/__tests__/foo.test.ts', 50)]).tier).toBe('easy');
+    });
+
+    it(`리뷰 대상 줄이 ${LARGE_CHANGE_LINES}줄을 넘으면 경로와 무관하게 어려운 리뷰다`, () => {
+        const choice = chooseReviewer([changed('src/components/employee/Scan.tsx', LARGE_CHANGE_LINES + 1)]);
+        expect(choice.tier).toBe('hard');
+        expect(choice.reasons.join(' ')).toContain('큰 변경');
+    });
+
+    it('lockfile 줄 수는 세지 않는다', () => {
+        const choice = chooseReviewer([changed('src/App.tsx', 5), changed('package-lock.json', 5000)]);
+        expect(choice.tier).toBe('easy');
+    });
+
+    it('의존성 버전 변경 PR은 워크플로를 함께 건드려도 쉬운 리뷰다(Dependabot에는 Claude 키를 두지 않는다)', () => {
+        const choice = chooseReviewer([changed('package.json'), changed('package-lock.json', 900), changed('.github/workflows/ci.yml')]);
+        expect(choice).toEqual({ tier: 'easy', reasons: ['의존성 버전 변경'] });
     });
 });
