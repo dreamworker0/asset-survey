@@ -2,9 +2,9 @@
 
 > **자동 생성 문서** — `scripts/generate-functions-doc.ts`로 생성됨
 >
-> 마지막 업데이트: 2026. 12. 4. 오후 9:00:33
+> 마지막 업데이트: 2026. 12. 5. 오후 6:39:26
 >
-> 총 함수 수: **39개**
+> 총 함수 수: **38개**
 
 ---
 
@@ -16,7 +16,6 @@
 - [✏️ Firestore onWrite](#ondocumentwritten)
 - [🔄 Firestore onUpdate](#ondocumentupdated)
 - [🗑️ Firestore onDelete](#ondocumentdeleted)
-- [👤 Auth 트리거](#onuserdeleted)
 
 ---
 
@@ -290,7 +289,7 @@
 | 항목 | 내용 |
 |------|------|
 | **파일** | `functions/src/handlers/scheduled/weeklyMaintenanceBatch.ts` |
-| **설명** | 주간 유지보수: soft-delete 기관 30일 후 기관 데이터 전체 파기(purgeOrganizationData) → 증빙 이미지 정리 → 소속 없이 90일 넘게 쓰이지 않은 로그인 계정 정리(기본 보고만, system/authCleanup.deleteEnabled로 켬) |
+| **설명** | 주간 유지보수: soft-delete 기관 30일 후 기관 데이터 전체 파기(purgeOrganizationData) → 증빙 이미지 정리 → 소속 없이 90일 넘게 쓰이지 않은 로그인 계정 정리(기본 보고만, system/authCleanup.deleteEnabled로 켬) → 로그인 계정이 지워진 사용자 문서 익명화(옛 Auth 트리거 onUserDelete 대체) |
 | **인증** | 시스템 자동 실행 |
 | **비고** | schedule: "0 3 * * 0" (KST 일요일 03:00). 판정 기준이 30일·3년이라 매일 돌 이유가 없어 주 1회로 옮긴 것 |
 
@@ -401,20 +400,6 @@
 | **파일** | `functions/src/handlers/triggers/auditLog.ts` |
 | **설명** | 사용자 문서 삭제 이력을 접속기록(accessLogs)에 기록 |
 | **인증** | 시스템 자동 실행 |
-
----
-
-## 👤 Auth 트리거
-
-> 총 1개
-
-### `onUserDelete`
-
-| 항목 | 내용 |
-|------|------|
-| **파일** | `functions/src/handlers/triggers/onUserDelete.ts` |
-| **설명** | Firebase Auth 계정 삭제 시 Firestore 개인정보 익명화 처리 |
-| **인증** | 시스템 자동 실행 (Auth 트리거) |
 
 ---
 

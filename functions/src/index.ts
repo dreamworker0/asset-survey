@@ -38,7 +38,6 @@ export { restoreUser } from "./handlers/callable/restoreUser";
 // 비활성 직원 완전 삭제 (users 문서 + Auth 계정)
 export { deleteUserPermanently } from "./handlers/callable/deleteUserPermanently";
 // Auth 계정 삭제 시 users 문서 익명화
-export { onUserDelete } from "./handlers/triggers/onUserDelete";
 // superAdmin 승격 경보
 export { notifyRoleChange } from "./handlers/triggers/notifyRoleChange";
 

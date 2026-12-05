@@ -1,8 +1,8 @@
 /**
- * smallTriggers.test.ts — 커버리지 0%였던 작은 트리거 둘
+ * smallTriggers.test.ts — 커버리지 0%였던 작은 트리거
  * - notifyRoleChange: superAdmin **승격**일 때만 보안 알림(이미 superAdmin·다른 역할 변경·삭제는 조용히).
  *   운영자 메일로 보낸다(Discord 알림은 2026-11-29 걷어냈다)
- * - onUserDelete: Auth 계정 삭제 시 users 문서 익명화, 문서가 없으면(NOT_FOUND) 정보 로그만
+ * (onUserDelete는 2026-12-05 주간 배치로 옮겼다 → anonymizeDeletedAuthUsers.test.ts)
  */
 
 const mockUpdate = jest.fn().mockResolvedValue(undefined);
@@ -23,10 +23,6 @@ jest.mock('../utils/helpers', () => ({ log: (...args: unknown[]) => mockLog(...a
 jest.mock('firebase-functions/v2/firestore', () => ({
     onDocumentWritten: (_opts: unknown, handler: unknown) => handler,
 }));
-// v1 auth 트리거: region().auth.user().onDelete(handler) → handler
-jest.mock('firebase-functions/v1', () => ({
-    region: () => ({ auth: { user: () => ({ onDelete: (handler: unknown) => handler }) } }),
-}));
 jest.mock('firebase-functions/v2/https', () => ({
     onCall: (_opts: unknown, handler: (req: unknown) => unknown) => handler,
     HttpsError: class HttpsError extends Error {
@@ -39,7 +35,6 @@ jest.mock('firebase-functions/v2/https', () => ({
 }));
 
 import { notifyRoleChange } from '../handlers/triggers/notifyRoleChange';
-import { onUserDelete } from '../handlers/triggers/onUserDelete';
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -81,42 +76,5 @@ describe('notifyRoleChange — superAdmin 승격 경보', () => {
         await expect(run({ role: 'employee' }, { role: 'superAdmin' })).resolves.toBeUndefined();
         expect(mockSendAdminAlertMail.mock.calls[0][0].lines)
             .toEqual(expect.arrayContaining(['사용자: 이름 없음', '이메일: 이메일 없음', '소속 기관 ID: 기관 없음']));
-    });
-});
-
-describe('onUserDelete — 탈퇴 계정 익명화', () => {
-    const run = (uid: string) => (onUserDelete as unknown as (u: { uid: string }) => Promise<void>)({ uid });
-
-    it('users 문서의 이름·이메일·전화·사진을 지우고 비활성으로 표시한다', async () => {
-        await run('u1');
-        expect(mockCollection).toHaveBeenCalledWith('users');
-        expect(mockDoc).toHaveBeenCalledWith('u1');
-        expect(mockUpdate).toHaveBeenCalledWith({
-            name: '*** (탈퇴된 사용자)',
-            email: 'deleted-user-u1@example.com',
-            phone: '***-****-****',
-            status: 'disabled',
-            photoURL: '',
-            deletedAt: 'SERVER_TIMESTAMP',
-            // 시스템 쓰기라 이전 행위자 스탬프를 지운다 — 남기면 익명화가 마지막 수정자에게 귀속된다
-            lastEditedByUid: 'FIELD_DELETE',
-        });
-        expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.any(String), { uid: 'u1' });
-    });
-
-    it('문서가 없으면(NOT_FOUND) 오류가 아니라 정보로 남긴다', async () => {
-        mockUpdate.mockRejectedValueOnce({ code: 5, message: 'NOT_FOUND' });
-        await expect(run('u2')).resolves.toBeUndefined();
-        expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
-    });
-
-    it.each([
-        ['다른 오류 객체', new Error('unavailable'), 'unavailable'],
-        ['원시값으로 던진 오류', 'boom', 'boom'],
-        ['null', null, 'null'],
-    ])('%s는 ERROR로 남기고 트리거는 끝낸다', async (_label, thrown, message) => {
-        mockUpdate.mockRejectedValueOnce(thrown);
-        await expect(run('u3')).resolves.toBeUndefined();
-        expect(mockLog).toHaveBeenCalledWith('ERROR', 'onUserDelete', expect.any(String), { uid: 'u3', error: message });
     });
 });
