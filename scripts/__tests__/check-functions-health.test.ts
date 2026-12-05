@@ -6,8 +6,8 @@
 // 정상이었다. 이렇게 늑대가 계속 울면 진짜 장애가 났을 때 그 경보가 묻힌다.
 //
 // 픽스처는 그날 실제 로그에서 가져왔다.
-import { describe, it, expect } from 'vitest';
-import { summarizeLogs, classifyError, isEmptyLogNotice } from '../check-functions-health';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { summarizeLogs, classifyError, isEmptyLogNotice, splitLogLines, reportLogs } from '../check-functions-health';
 
 /** 실제 배포 중 남은 쿼터 초과 감사 로그 (길어서 핵심만 남김) */
 const DEPLOY_QUOTA = '2026-09-04T21:51:05.558608330Z E auditUserUpdated: {"@type":"type.googleapis.com/google.cloud.audit.AuditLog","status":{"code":8,"message":"Could not update Cloud Run service projects/vehicle-drive-log/locations/asia-northeast3/services/audituserupdated. Quota exceeded for quota metric \'Write requests\' and limit \'Write requests per minute per region\'"},"methodName":"google.cloud.functions.v2.FunctionService.UpdateFunction"}';
@@ -188,5 +188,45 @@ describe('리뷰 지적 회귀', () => {
         const r = summarizeLogs(codeOnly);
         expect(r.deployEvents).toBe(1);
         expect(r.deployQuotaEvents).toBe(1);
+    });
+});
+
+// 2026-12-05: main()이 render에 줄 배열 대신 줄 수(숫자)를 넘겨 "전체 로그 라인: undefined"가
+// 찍혔다. 표시만의 문제가 아니라 `totalLines > 0` 가드가 늘 거짓이 돼 "한 줄도 해석 못 함"
+// 경보와 "로그 없음" 안내가 함께 꺼져 있었다. 가드가 실제로 다시 서는지 main()과 같은 경로(reportLogs)로 확인한다.
+describe('reportLogs — 판정 가드', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        process.exitCode = undefined;
+    });
+
+    function captureRender(raw: string): string {
+        const out: string[] = [];
+        vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => { out.push(args.join(' ')); });
+        reportLogs(raw);
+        return out.join('\n');
+    }
+
+    it('splitLogLines는 CRLF·빈 줄을 걸러 집계와 같은 줄을 돌려준다', () => {
+        expect(splitLogLines(`${APP_ERROR}\r\n\r\n${WARNING}\n`)).toEqual([APP_ERROR, WARNING]);
+    });
+
+    it('전체 로그 라인 수를 숫자로 찍는다', () => {
+        const out = captureRender([APP_ERROR, WARNING].join('\r\n'));
+        expect(out).toContain('전체 로그 라인: 2');
+        expect(out).not.toContain('undefined');
+    });
+
+    it('한 줄도 해석하지 못하면 판정을 멈추고 실패로 끝낸다', () => {
+        const out = captureRender('형식이 바뀐 로그 한 줄\n또 한 줄');
+        expect(out).toContain('로그를 한 줄도 해석하지 못했습니다');
+        expect(process.exitCode).toBe(1);
+        expect(out).not.toContain('✅');
+    });
+
+    it('로그가 없다는 안내문이면 "점검된 것이 없다"고 알린다', () => {
+        const out = captureRender('No log entries found.');
+        expect(out).toContain('조회 구간에 로그가 하나도 없습니다');
+        expect(out).not.toContain('✅');
     });
 });
