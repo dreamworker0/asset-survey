@@ -34,7 +34,7 @@
 | 모니터링 | 자체 오류 보고(`clientErrors` → 슈퍼관리자 [오류 기록]) + 운영자 경보 메일. Sentry는 쓰지 않는다(2026-11-24 제거) |
 | 테스트 | Vitest(단위), Firestore/Storage 규칙 테스트(에뮬레이터), Jest(Functions), Playwright(E2E) |
 
-**Node 22 필수.** 의존성 설치·변경은 **npm 10**으로 합니다(npm 11이 만든 lockfile은 CI의 `npm ci`를 깹니다).
+**Node 24 필수.** 의존성 설치·변경은 **npm 10**으로 합니다(npm 11이 만든 lockfile은 CI의 `npm ci`를 깹니다).
 
 ```powershell
 npx.cmd -y npm@10 ci

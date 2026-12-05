@@ -188,21 +188,21 @@ export function runChecks(root: string = ROOT): { findings: Finding[]; checked: 
     const pkg = JSON.parse(read('package.json')) as {
         engines?: { node?: string };
     };
-    if (!pkg.engines?.node?.startsWith('22')) err('package.json', `engines.node가 22가 아님: ${pkg.engines?.node}`);
+    const NODE_MAJOR = '24';
+    if (!pkg.engines?.node?.startsWith(NODE_MAJOR)) err('package.json', `engines.node가 ${NODE_MAJOR}가 아님: ${pkg.engines?.node}`);
     const nodeVersionFile = read('.node-version').trim();
-    if (!nodeVersionFile.startsWith('22')) err('.node-version', `22가 아님: ${nodeVersionFile}`);
+    if (!nodeVersionFile.startsWith(NODE_MAJOR)) err('.node-version', `${NODE_MAJOR}가 아님: ${nodeVersionFile}`);
     for (const wf of readdirSync(join(root, '.github', 'workflows')).filter((f) => f.endsWith('.yml'))) {
         const content = read(join('.github', 'workflows', wf));
         for (const m of content.matchAll(/node-version:\s*['"]?(\d+)/g)) {
-            if (m[1] !== '22') err(`.github/workflows/${wf}`, `node-version ${m[1]} — 22여야 함`);
+            if (m[1] !== NODE_MAJOR) err(`.github/workflows/${wf}`, `node-version ${m[1]} — ${NODE_MAJOR}여야 함`);
         }
     }
-    const runtimeMajor = Number(process.versions.node.split('.')[0]);
-    if (runtimeMajor !== 22) {
+    const runtimeMajor = process.versions.node.split('.')[0];
+    if (runtimeMajor !== NODE_MAJOR) {
         warn(
             '(런타임)',
-            `현재 Node v${process.versions.node} — 빌드는 Node 22로: fnm exec --using=22 npm.cmd run <script>. ` +
-                'fnm이 없으면 lint·타입·테스트는 이대로 돌리고 빌드만 PR CI로 확인한다 (.agent/agents.md §2.1)',
+            `현재 Node v${process.versions.node} — 검증은 Node ${NODE_MAJOR}로: fnm exec --using=${NODE_MAJOR} npm.cmd run <script>`,
         );
     }
 

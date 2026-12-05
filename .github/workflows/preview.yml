@@ -18,10 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Node 22
+      - name: Setup Node 24
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
 
       - name: Install dependencies
@@ -75,10 +75,10 @@ jobs:
       # Node를 반드시 설정한다 — 빠뜨리면 WSL 러너가 PATH에서 Windows 쪽 npx를 집어
       # CMD.EXE가 UNC 경로를 못 쓰고 Windows 폴더에서 돌아 firebase.json을 못 찾는다
       # (2026-11-24, PR #11~#13 정리가 모두 이렇게 실패). preview 잡과 같은 설정이다.
-      - name: Setup Node 22
+      - name: Setup Node 24
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Delete preview channel
         run: |
