@@ -46,9 +46,8 @@
  *    프로젝트를 조회해 에러 없이 0건**이 나오고, 운영자는 지울 것이 없다고 믿게 된다
  *    (seed-calendar-bindings.ts가 실제로 겪은 함정).
  *
- * 삭제는 Auth의 `onUserDelete` 트리거를 깨운다. 그 트리거는 `users/{uid}`가 있으면
- * 익명화하고 **없으면 NOT_FOUND를 정상 처리해 그냥 넘어간다** — 위 2번을 지키는 한
- * 연쇄 부작용이 없다.
+ * 계정을 지운 뒤 `users/{uid}`가 남아 있으면 주간 배치(anonymizeDeletedAuthUsers)가 그 문서를
+ * 익명화한다. 문서가 없으면 아무 일도 없다 — 위 2번을 지키는 한 연쇄 부작용이 없다.
  *
  * 사용법:
  *   npx tsx scripts/delete-anonymous-users.ts                      # 조회만 (기본)

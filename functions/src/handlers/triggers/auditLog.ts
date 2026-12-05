@@ -30,7 +30,7 @@
  *  - `stamp`    : 문서에 심긴 `lastEditedByUid`. 클라이언트 쓰기는 Rules가 `request.auth.uid`와의
  *                 일치를 강제하므로 **타인 명의 위조가 불가능**하다(Phase 2 ①). 사람이 호출하는
  *                 콜러블(Admin SDK)은 호출자 uid를 직접 심는다(disableUser·enableUser·restoreUser 등).
- *                 시스템 쓰기는 사람 uid를 심지 않는다 — 필요하면 지운다(onUserDelete).
+ *                 시스템 쓰기는 사람 uid를 심지 않는다 — 필요하면 지운다(anonymizeDeletedAuthUsers).
  *  - `document` : 문서가 스스로 드러내는 값(생성 시 createdByUid 등).
  *  - `unknown`  : 알 수 없음. 추정으로 채우지 않는다.
  *

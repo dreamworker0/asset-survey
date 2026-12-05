@@ -73,8 +73,8 @@ export const deleteUserPermanently = onCall(
             }
 
             // 5. users 문서 삭제
-            //    (Auth 삭제보다 먼저 수행 — onUserDelete 트리거가 문서 없음(code 5)을 만나
-            //     익명화를 생략하도록 순서를 보장한다)
+            //    (Auth 삭제보다 먼저 수행 — 문서가 남으면 주간 배치(anonymizeDeletedAuthUsers)가
+            //     지워진 계정의 문서로 보고 익명화한다)
             await db.collection("users").doc(uid).delete();
 
             // 6. Firebase Auth 계정 삭제
