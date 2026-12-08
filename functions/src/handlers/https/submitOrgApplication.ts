@@ -7,6 +7,7 @@ import { checkRateLimitByUid, checkRateLimitByIp, checkGlobalBudget } from "../.
 import { resolveClientIp } from "../../utils/clientIp";
 import { GLOBAL_BUDGETS } from "../../utils/constants";
 import { maskEmail } from "../../utils/mask";
+import { isMobilePhone, MOBILE_PHONE_REQUIRED_MESSAGE } from "../../../../shared/phone";
 import { screenDocument, getScreenRejection, ScreenResult } from "../../services/orgDocument/documentScreen";
 
 /**
@@ -88,6 +89,11 @@ export const submitOrgApplication = onCall(
         if (payload.orgName.length > 100 || payload.applicantName.length > 100
             || payload.applicantPhone.length > 30 || (payload.message?.length ?? 0) > 2000) {
             throw new HttpsError("invalid-argument", "입력 값의 길이가 허용 범위를 초과했습니다.");
+        }
+        // 접수·승인(초대 코드)·반려 알림톡이 이 번호로 간다. 유선 번호는 받지 못하므로 휴대폰만 받는다.
+        // 판정은 프론트와 같은 shared/phone.ts — 콜러블 직접 호출도 여기서 막힌다.
+        if (!isMobilePhone(payload.applicantPhone)) {
+            throw new HttpsError("invalid-argument", MOBILE_PHONE_REQUIRED_MESSAGE);
         }
 
         // 1-1. 약관·처리방침 동의 검증

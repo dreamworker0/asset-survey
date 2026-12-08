@@ -7,6 +7,7 @@ import { firebaseFunctions } from '../lib/firebase';
 import { useAuth } from './useAuth';
 import { httpsCallable } from 'firebase/functions';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../lib/constants';
+import { isMobilePhone, MOBILE_PHONE_REQUIRED_MESSAGE } from '../../shared/phone';
 
 // 허용 파일 타입
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
@@ -158,6 +159,12 @@ export default function useOrgApplication() {
         // 전화번호는 서버(submitOrgApplication)도 필수로 검사한다 — 승인·반려 알림톡 수신 번호
         if (!form.orgName || !form.applicantName || !form.applicantEmail || !form.applicantPhone) {
             setError('필수 항목을 모두 입력해주세요.');
+            return;
+        }
+
+        // 알림톡(접수·승인·반려)을 받을 번호라 휴대폰만 받는다 — 서버도 같은 함수로 검사한다
+        if (!isMobilePhone(form.applicantPhone)) {
+            setError(MOBILE_PHONE_REQUIRED_MESSAGE);
             return;
         }
 
