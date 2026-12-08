@@ -103,12 +103,18 @@ export default function OrgApplicationPage() {
                             />
                         </div>
                         <div>
-                            <label htmlFor="apply-phone" className="label">전화번호 <span className="text-red-700 dark:text-red-300">*</span></label>
+                            <label htmlFor="apply-phone" className="label">휴대폰 번호 <span className="text-red-700 dark:text-red-300">*</span></label>
                             <input
                                 id="apply-phone" autoComplete="tel" inputMode="tel"
                                 type="tel" name="applicantPhone" value={form.applicantPhone}
                                 onChange={handlePhoneChange} className="input min-h-[48px]" placeholder="010-0000-0000" required
+                                aria-describedby="apply-phone-help"
                             />
+                            {/* 접수·승인(초대 코드)·반려 안내가 이 번호로 카카오 알림톡으로 간다.
+                                유선 번호는 받지 못하므로 휴대폰만 받는다(shared/phone.ts, 서버도 같은 검사). */}
+                            <p id="apply-phone-help" className="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                                신청 접수와 승인 결과(초대 코드)를 카카오톡으로 보내 드립니다. 카카오톡을 쓰는 휴대폰 번호를 적어 주세요.
+                            </p>
                         </div>
                     </div>
 

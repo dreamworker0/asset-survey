@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import useOrgApplication, { formatPhoneNumber } from '../../hooks/useOrgApplication';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../../lib/constants';
+import { MOBILE_PHONE_REQUIRED_MESSAGE } from '../../../shared/phone';
 
 // 1. Mocking 설정
 let mockUser: { displayName: string | null; email: string | null } | null = null;
@@ -195,6 +196,25 @@ describe('useOrgApplication 통합 테스트', () => {
         });
 
         expect(result.current.error).toBe('필수 항목을 모두 입력해주세요.');
+        expect(mockSubmitOrgApplication).not.toHaveBeenCalled();
+    });
+
+    // 접수·승인(초대 코드) 알림톡이 이 번호로 가므로 유선 번호는 제출 전에 막는다
+    it('시나리오 6-2: 사무실 유선 번호면 제출하지 않고 휴대폰 번호를 안내한다', async () => {
+        const { result } = renderHook(() => useOrgApplication());
+
+        act(() => {
+            result.current.handleChange({ target: { name: 'applicantName', value: '홍길동' } } as unknown as React.ChangeEvent<HTMLInputElement>);
+            result.current.handleChange({ target: { name: 'applicantEmail', value: 'test@example.com' } } as unknown as React.ChangeEvent<HTMLInputElement>);
+            result.current.handleChange({ target: { name: 'orgName', value: '우리복지재단' } } as unknown as React.ChangeEvent<HTMLInputElement>);
+            result.current.handlePhoneChange({ target: { value: '0612345678' } } as unknown as React.ChangeEvent<HTMLInputElement>);
+        });
+
+        await act(async () => {
+            await result.current.handleSubmit({ preventDefault: vi.fn() } as unknown as React.FormEvent<HTMLFormElement>);
+        });
+
+        expect(result.current.error).toBe(MOBILE_PHONE_REQUIRED_MESSAGE);
         expect(mockSubmitOrgApplication).not.toHaveBeenCalled();
     });
 

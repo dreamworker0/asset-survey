@@ -133,6 +133,18 @@ describe('submitOrgApplication — MIME 화이트리스트', () => {
         }
     );
 
+    // 접수·승인(초대 코드)·반려 알림톡이 이 번호로 간다 — 콜러블을 직접 불러도 유선 번호는 막힌다
+    it.each(['02-123-4567', '061-123-4567', '1588-1234', '070-1234-5678'])(
+        '휴대폰이 아닌 번호(%s) → invalid-argument 거부, 업로드·저장 미수행',
+        async (phone) => {
+            await expect(
+                capturedHandler(makeRequest({ applicantPhone: phone }))
+            ).rejects.toMatchObject({ code: 'invalid-argument', message: expect.stringContaining('휴대폰') });
+            expect(mockFileSave).not.toHaveBeenCalled();
+            expect(mockOrgSet).not.toHaveBeenCalled();
+        }
+    );
+
     it('빈 MIME 문자열 → invalid-argument 거부 (필수값 검증)', async () => {
         await expect(
             capturedHandler(makeRequest({ imageMimeType: '' }))
