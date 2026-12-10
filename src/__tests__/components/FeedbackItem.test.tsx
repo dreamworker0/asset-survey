@@ -53,3 +53,51 @@ describe('FeedbackItem — 답변 작성', () => {
         expect(onSendReply).toHaveBeenCalledWith('fb1', '반영했습니다.');
     });
 });
+
+describe('FeedbackItem — 마크다운 표시', () => {
+    const mdFeedback = {
+        id: 'fb1',
+        authorUid: 'u1',
+        content: '',
+        message: '**목록**이 느립니다\n- 검색\n<script>alert(1)</script>',
+        status: 'unread',
+    } as unknown as Feedback;
+
+    it('접힌 목록의 미리보기는 기호를 걷은 글자다', () => {
+        render(<FeedbackItem {...baseProps} expandedId={null} fb={mdFeedback} />);
+        const toggle = screen.getByRole('button', { expanded: false });
+        expect(toggle).toHaveTextContent('목록이 느립니다');
+        expect(toggle).toHaveTextContent('• 검색');
+        expect(toggle.textContent).not.toContain('**');
+        expect(toggle.querySelector('strong')).toBeNull();
+    });
+
+    it('펼친 질문은 서식대로 보이고 HTML은 글자로 남는다', () => {
+        const { container } = render(<FeedbackItem {...baseProps} fb={mdFeedback} />);
+        expect(screen.getByText('목록').tagName).toBe('STRONG');
+        expect(screen.getByText('검색').tagName).toBe('LI');
+        expect(container.querySelector('script')).toBeNull();
+        expect(screen.getByText('<script>alert(1)</script>')).toBeInTheDocument();
+    });
+
+    it('발송된 답변도 서식대로 보인다', () => {
+        const resolved = { ...mdFeedback, status: 'resolved', reply: '## 안내\n[도움말](https://a.kr)' } as unknown as Feedback;
+        render(<FeedbackItem {...baseProps} fb={resolved} />);
+        expect(screen.getByText('안내')).toHaveClass('font-bold');
+        expect(screen.getByRole('link', { name: '도움말' })).toHaveAttribute('href', 'https://a.kr');
+    });
+
+    it('답변 칸에 서식 단추 줄·미리보기와 도움말이 붙고, 서식을 넣어 발송한다', () => {
+        const onSendReply = vi.fn();
+        render(<FeedbackItem {...baseProps} onSendReply={onSendReply} fb={legacyFeedback} />);
+        expect(screen.getByRole('toolbar', { name: '서식' })).toBeInTheDocument();
+        const box = screen.getByLabelText(/답변 작성/) as HTMLTextAreaElement;
+        expect(box).toHaveAccessibleDescription(/서식을 넣을 수 있습니다/);
+
+        fireEvent.change(box, { target: { value: '반영했습니다' } });
+        box.setSelectionRange(0, 2);
+        fireEvent.click(screen.getByRole('button', { name: '굵게' }));
+        fireEvent.click(screen.getByRole('button', { name: /답변 발송/ }));
+        expect(onSendReply).toHaveBeenCalledWith('fb1', '**반영**했습니다');
+    });
+});
