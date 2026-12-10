@@ -116,6 +116,35 @@ describe('sendFeedbackReply', () => {
             expect(mockCreateInAppNotification.mock.calls[0][3]).toBe(long);
         });
 
+        it('답변이 마크다운이면 푸시에는 기호를 걷은 글자를, 앱 알림에는 원문을 담는다', async () => {
+            const reply = ['## 안내', '**반영**했습니다.', '- [도움말](https://a.kr)'].join('\n');
+            feedback({ status: 'unread', authorUid: 'u1' });
+            await call({ feedbackId: 'f1', replyText: reply });
+
+            expect(mockSendPushToUser.mock.calls[0][1].body).toBe(['안내', '반영했습니다.', '• 도움말'].join('\n'));
+            expect(mockCreateInAppNotification.mock.calls[0][3]).toBe(reply);
+        });
+
+        it('푸시 80자 자르기는 기호를 걷은 뒤에 센다', async () => {
+            feedback({ status: 'unread', authorUid: 'u1' });
+            await call({ feedbackId: 'f1', replyText: `**${'가'.repeat(79)}**나다` });
+            expect(mockSendPushToUser.mock.calls[0][1].body).toBe(`${'가'.repeat(79)}나...`);
+        });
+
+        it('이메일 본문은 답변 서식을 HTML로 그린다', async () => {
+            feedback({ status: 'unread', authorUid: 'u1', userEmail: 'u1@example.com' });
+            const reply = ['**반영**했습니다.', '', '1. 목록', '2. 검색', '', '[도움말](https://a.kr)', '[위험](javascript:alert(1))'].join('\n');
+            await call({ feedbackId: 'f1', replyText: reply });
+
+            const { html } = mockSendMail.mock.calls[0][0];
+            expect(html).toContain('<strong>반영</strong>했습니다.');
+            expect(html).toMatch(/<ol style="[^"]*"><li style="[^"]*">목록<\/li><li style="[^"]*">검색<\/li><\/ol>/);
+            expect(html).toContain('href="https://a.kr"');
+            expect(html).toContain('rel="noopener noreferrer"');
+            expect(html).not.toContain('href="javascript');
+            expect(html).not.toContain('**');
+        });
+
         it('비회원 문의(public-inquiry)는 앱 알림 없이 이메일만 보낸다', async () => {
             feedback({ status: 'unread', authorUid: 'public-inquiry', authorEmail: 'guest@example.com' });
             await call({ feedbackId: 'f1', replyText: '답변' });
