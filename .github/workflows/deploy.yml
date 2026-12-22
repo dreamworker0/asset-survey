@@ -75,7 +75,7 @@ jobs:
       RELEASE_VERSION: ${{ github.event.workflow_run.head_sha || github.sha }}
       # 배포 도구 버전 고정 — 루트 devDependencies에 없어 `npx`가 실행 때마다 레지스트리 최신판을
       # 받아 왔다. 그러면 같은 커밋도 언제 배포하느냐에 따라 다른 도구로 배포되고, 도구 쪽 회귀가
-      # 코드 변경 없이 배포를 깨뜨린다. 올릴 때는 이 두 줄만 바꾼다(값은 2026-11-08 성공 배포가 쓴 버전).
+      # 코드 변경 없이 배포를 깨뜨린다. 올릴 때는 ci.yml·preview.yml·package.json의 같은 버전도 함께 바꾼다(값은 2026-11-08 성공 배포가 쓴 버전).
       FIREBASE_TOOLS: firebase-tools@15.35.0
 
     steps:

@@ -309,7 +309,9 @@ jobs:
           retention-days: 14
 
       # ── Firestore Rules 테스트 (멀티테넌트 격리의 유일한 자동 검증) ──
-      # firebase-tools 15.x는 Java 21 미만을 지원하지 않는다 (17이면 에뮬레이터 기동 실패)
+      # firebase-tools는 deploy.yml의 FIREBASE_TOOLS와 같은 버전으로 고정한다(여기·preview.yml·package.json).
+      # 고정하지 않았더니 2026-12-21 새 버전이 Java 25를 요구해 코드 변경 없이 모든 PR이 실패했다.
+      # 버전을 올릴 때는 네 파일을 함께 바꾸고, 그 버전이 요구하는 Java에 맞춰 setup-java도 올린다.
       - name: Setup Java (Firebase emulator)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/setup-java@v6.3.0
@@ -330,7 +332,7 @@ jobs:
       # 뜨지 않게 하고, 테스트 파일의 PROJECT_ID와 맞춘다(firebase.json singleProjectMode).
       - name: Security Rules tests (Firestore + Storage emulator)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: flock /tmp/firebase-emulators.lock npx firebase-tools emulators:exec --only firestore,storage --project demo-asset-survey "npx vitest run tests/firestore-rules.test.ts tests/storage-rules.test.ts"
+        run: flock /tmp/firebase-emulators.lock npx --yes firebase-tools@15.35.0 emulators:exec --only firestore,storage --project demo-asset-survey "npx vitest run tests/firestore-rules.test.ts tests/storage-rules.test.ts"
 
   # ── E2E (별도 잡) ──
   # 한때 이 스텝들은 ci 잡 안에 있었고 그때는 그게 맞았다 — 임계경로가 functions 단위 테스트
@@ -475,7 +477,7 @@ jobs:
       # 데이터 공간이 맞는다. 규칙 테스트 스텝과 같은 이유로 실제 프로젝트 ID로 뜨지 않게 한다.
       - name: Authed E2E (emulator)
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
-        run: flock /tmp/firebase-emulators.lock npx firebase-tools emulators:exec --only auth,firestore --project demo-asset-survey "npx playwright test -c playwright.emulator.config.ts"
+        run: flock /tmp/firebase-emulators.lock npx --yes firebase-tools@15.35.0 emulators:exec --only auth,firestore --project demo-asset-survey "npx playwright test -c playwright.emulator.config.ts"
         env:
           CI: true
 
