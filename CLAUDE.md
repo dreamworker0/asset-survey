@@ -6,7 +6,7 @@
 
 - **차량운행일지를 보일러플레이트로 복사해 시작했다**(2026-11-21, `fa069be9`). 코드 주석·`.agent/` 문서에 차량운행일지의 사례(Phase 번호·감사 날짜·차량·예약)가 남아 있다 — 원칙의 근거로 읽고, 차량 기능이 이 저장소에 있다고 가정하지 않는다.
 - **`docs/`는 참고 자료**(다른 기관 재물관리 앱 3종의 소스·문서)다. 린트·테스트 대상이 아니고, 이 프로젝트 문서는 루트에 둔다. **git에서 제외**(`.gitignore`)라 GitHub에는 없고 이 PC에만 있다 — 실명이 든 화면 캡처가 있어서다(2026-11-21 이력에서도 지움). 코드·문서에서 `docs/` 파일을 근거로 들 때는 다른 PC에 없을 수 있음을 염두에 둔다.
-- **Firebase 프로젝트는 `asset-survey-sp`**(2026-11-21 생성, `asset-survey`는 다른 곳이 이미 써서 못 씀). `.firebaserc` 기본값이 실제 프로젝트이고 에뮬레이터용 `demo-asset-survey`는 별칭 `demo`로 남겼다 — 에뮬레이터 명령은 늘 `--project demo-asset-survey`를 명시한다(package.json 스크립트가 그렇게 되어 있다). 저장소는 비공개 `dreamworker0/asset-survey`.
+- **Firebase 프로젝트는 `asset-survey-sp`**(2026-11-21 생성, `asset-survey`는 다른 곳이 이미 써서 못 씀). `.firebaserc` 기본값이 실제 프로젝트이고 에뮬레이터용 `demo-asset-survey`는 별칭 `demo`로 남겼다 — 에뮬레이터 명령은 늘 `--project demo-asset-survey`를 명시한다(package.json 스크립트가 그렇게 되어 있다). 저장소는 **공개** `dreamworker0/asset-survey`(2026-11-24 전환) — 실명·내부 정보가 든 파일을 커밋하지 않는다.
 - **도메인을 코드에 박지 않는다.** 프론트는 `APP_URL`(`src/lib/constants.ts`)·`HOSTING_AUTH_DOMAINS`(`src/lib/authDomain.ts`), Functions는 `serviceUrl()`(`functions/src/utils/serviceUrl.ts`)을 쓴다.
 - **의존성 설치·변경은 npm 10**(`npx.cmd -y npm@10 ...`). npm 11이 만든 lockfile은 CI의 `npm ci`를 깬다.
 - 새 기관 단위 컬렉션을 만들면 `functions/src/services/organization/purgeOrganizationData.ts`의 `ORG_SCOPED`에 함께 넣는다(해지 기관 파기 대상).
@@ -76,7 +76,7 @@
 | Firestore 함수 추가 · 필드 추가/마이그레이션 · Zod 스키마 | [firestore-model-pattern](.agent/skills/firestore-model-pattern/SKILL.md) (문서 스키마는 `src/schemas/`가 단일 원본, 일괄 마이그레이션은 `scripts/migrate*.ts` 실물 스크립트를 본뜬다) |
 | Cloud Function 추가 (스케줄 포함) · 이메일 알림 | [add-cloud-function](.agent/skills/add-cloud-function/SKILL.md) |
 | 커스텀 훅 추가 | [add-hook](.agent/skills/add-hook/SKILL.md) |
-| 컴포넌트 추가 · 설정 UI · 토글/스위치 등 공용 컨트롤 · 차량 색상 표시 · 다크모드 점검 | [ui-patterns](.agent/skills/ui-patterns/SKILL.md) |
+| 컴포넌트 추가 · 설정 UI · 토글/스위치 등 공용 컨트롤 · 다크모드 점검 | [ui-patterns](.agent/skills/ui-patterns/SKILL.md) |
 | PDF/Excel 내보내기 | [data-export-pattern](.agent/skills/data-export-pattern/SKILL.md) |
 | 카카오 알림톡 | `functions/src/services/alimtalk/` 실물 코드를 본뜬다 (Cafe24 프록시 구조) |
 | Firebase 운영 비용 절감 · 쿼리 성능(Reads) 최적화 | [firebase-cost-reduction](.agent/skills/firebase-cost-reduction/SKILL.md) |

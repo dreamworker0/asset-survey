@@ -17,8 +17,8 @@ Git 커밋 전에 자동으로 실행되는 검증 게이트. `Husky` + `lint-st
 2. .agent/skills|workflows 스테이징 시 → npm run sync:agents → .claude/ 재스테이징
    │
 3. lint-staged (스테이징된 파일만)
-   ├── *.{ts,tsx} → ESLint --fix
-   ├── *.{js,jsx} → ESLint --fix
+   ├── *.{ts,tsx,js,jsx} → ESLint --fix (경고 0)
+   ├── *.{ts,tsx,js,jsx} → vitest related --run (그 파일과 관련된 단위 테스트)
    └── 통과 시 → 커밋 완료
 ```
 
@@ -33,7 +33,7 @@ Git 커밋 전에 자동으로 실행되는 검증 게이트. `Husky` + `lint-st
 | TypeScript | ✅ `npm run type-check` | ✅ |
 | .agent↔.claude 동기화 | ✅ 변경 시 자동 재생성 | ✅ 검사만 (하네스 Doctor 7번) |
 
-> 프리커밋은 **빠른 안전망** (2~3초), CI는 **전체 검증 + 배포 전 게이트**다. pre-push 훅은 단위 테스트만 돌린다.
+> 프리커밋은 **빠른 안전망**(전체 타입 검사가 들어 있어 수십 초 걸릴 수 있다), CI는 **전체 검증 + 배포 전 게이트**다. pre-push 훅은 단위 테스트만 돌린다.
 
 ## 3. 설치 상태
 

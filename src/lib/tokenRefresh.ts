@@ -48,11 +48,6 @@ export function getLastTokenRefreshFailure(): TokenRefreshFailure | null {
     return _lastFailure;
 }
 
-/** 테스트 전용 — 모듈 간 상태 누수를 막는다. */
-export function resetLastTokenRefreshFailure(): void {
-    _lastFailure = null;
-}
-
 function recordFailure(err: unknown): void {
     const code = (err as { code?: string })?.code
         || (err as { message?: string })?.message?.slice(0, 80)

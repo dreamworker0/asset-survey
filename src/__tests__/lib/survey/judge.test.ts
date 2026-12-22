@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-    buildTargetIndex, findInTargets, judge, resolveInput, scanDocId, progressBySpace, normalizeCode, remainingIn,
+    buildTargetIndex, findInTargets, judge, resolveInput, scanDocId, progressBySpace, normalizeCode,
     type IndexedTarget,
 } from '../../../lib/survey/judge';
 import { makeQrGate } from '../../../lib/survey/qrGate';
@@ -101,9 +101,6 @@ describe('progressBySpace', () => {
         expect(p.get('sp-1')).toEqual({ target: 2, found: 1, elsewhere: 0, foreign: 3, manual: 0, issues: 0 });
         expect(p.get('sp-2')).toEqual({ target: 1, found: 1, elsewhere: 1, foreign: 0, manual: 1, issues: 1 });
         expect(p.get('_none')?.target).toBe(1);
-    });
-    it('남은 재물', () => {
-        expect(remainingIn(TARGETS[0], new Set(['org-A__1'])).map((i) => i.code)).toEqual(['2021-002']);
     });
 });
 

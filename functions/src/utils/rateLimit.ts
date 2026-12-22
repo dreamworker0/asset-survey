@@ -216,27 +216,3 @@ export async function checkRateLimitBySubject(
         return false;
     }
 }
-
-/**
- * 만료된 Rate Limit 문서 정리
- * (참고: 시스템 스케줄러에서 해제됨. `_rateLimits`는 GCP Firestore TTL 정책
- * (`expiresAt` 필드, 2026-07-04 설정 확인)으로 자동 정리되므로 상시 호출되지 않는다.)
- */
-export async function cleanupExpiredRateLimits(): Promise<number> {
-    const db = getFirestore();
-    const now = new Date();
-
-    const expired = await db.collection(RATE_LIMIT_COLLECTION)
-        .where("expiresAt", "<", now)
-        .limit(500)
-        .get();
-
-    if (expired.empty) return 0;
-
-    const batch = db.batch();
-    expired.docs.forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
-
-    log("INFO", "cleanupRateLimits", `Cleaned up ${expired.size} expired rate limit entries`);
-    return expired.size;
-}

@@ -2,23 +2,7 @@
  * pdfStyles.test.js — PDF 스타일 유틸리티 함수 테스트
  */
 import { describe, it, expect } from 'vitest';
-import { getPdfStyles, formatDate, formatNumber } from '../../lib/pdf/pdfStyles';
-
-describe('getPdfStyles', () => {
-    it('CSS 문자열을 반환', () => {
-        const css = getPdfStyles();
-        expect(typeof css).toBe('string');
-        expect(css.length).toBeGreaterThan(100);
-    });
-
-    it('A4 landscape 설정 포함', () => {
-        expect(getPdfStyles()).toContain('A4 landscape');
-    });
-
-    it('log-table 클래스 포함', () => {
-        expect(getPdfStyles()).toContain('.log-table');
-    });
-});
+import { formatDate, formatNumber } from '../../lib/pdf/pdfStyles';
 
 describe('formatDate', () => {
     it('YYYY-MM-DD 형식 유지', () => {

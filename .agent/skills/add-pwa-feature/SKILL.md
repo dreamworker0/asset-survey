@@ -5,7 +5,7 @@ description: "PWA 기능, 서비스워커 및 오프라인 상태 관련 로직�
 
 # add-pwa-feature 가이드
 
-오프라인 우선주의(Offline-First) 및 PWA(Progressive Web App) 앱 업데이트를 처리하기 위한 스킬입니다. 차량운행일지는 환경 특성상 탭 오프라인 지원이 핵심 과제 중 하나입니다.
+오프라인 우선주의(Offline-First) 및 PWA(Progressive Web App) 앱 업데이트를 처리하기 위한 스킬입니다. 재물조사는 현장(지하 창고 등) 특성상 오프라인 지원이 핵심 과제 중 하나입니다.
 
 ## 1. 네트워크 감지 패턴
 단순히 `navigator.onLine`만을 사용하는 것을 지양합니다. 상태 관리를 통해 전역으로 UI를 핸들링합니다.

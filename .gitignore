@@ -86,11 +86,7 @@ Thumbs.db
 Desktop.ini
 
 # Scratch scripts & temp files (루트 잔존 방지)
-scripts/find_dark.mjs
-scripts/get_doc.cjs
-scripts/validate_doc.cjs
-scripts/test-zod.ts
-# 복구 스크립트가 쓰기 전에 남기는 원래 값(운행 기록 ID·km) — 되돌리기용, 커밋하지 않는다
+# 복구 스크립트가 쓰기 전에 남기는 원래 값 — 되돌리기용, 커밋하지 않는다
 scripts/.backups/
 coverage-output*.txt
 deploy.log
@@ -99,8 +95,6 @@ npm-audit-report.txt
 
 # Scratch / 일회성 작업 디렉터리
 scratch/
-fix_dark_mode.py
-fix_touch_targets.py
 out.txt
 
 # Agent / AI
@@ -109,7 +103,6 @@ out.txt
 # 브라우저 미리보기용 개발 서버 설정 — 도구가 자동 생성하고 포트·경로가 기기마다 다르다.
 # .claude/ 아래 스킬·커맨드 브리지 47개는 추적 대상이므로 디렉터리째 무시하지 않는다.
 .claude/launch.json
-# 일회성 외부 프롬프트 원문 — 작업 판단은 구현이력 Phase 209에 남겼다(원문 자체는 저장소에 둘 것이 아니다)
 # 참고 자료(다른 기관 재물관리 앱의 소스·문서·화면 캡처 — 실명 포함) — 저장소에 올리지 않는다(2026-11-21 사용자 결정)
 docs/
 .gemini/

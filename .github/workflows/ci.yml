@@ -41,38 +41,15 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# ── 어느 러너에서 도는가 (2026-11-21~) ─────────────────────────────
-# 잡은 사용자 PC의 WSL 셀프호스티드 러너(asset-1·asset-2, 라벨 asset-survey)에서 돈다.
-# 비공개 저장소라 호스티드 분량이 과금되기 때문이다. 같은 PC의 실적관리·통합돌봄·주간활동
-# 저장소가 먼저 이렇게 운영하며 겪은 것을 그대로 반영했다:
-#   - runs-on은 리포 변수 CI_RUNNER로 고른다. PC가 꺼져 있으면 잡이 큐에 묶이므로
-#     `gh variable delete CI_RUNNER --repo dreamworker0/asset-survey` 한 줄로 호스티드로 돌아간다.
-#   - ⛔ Dependabot PR·포크 PR은 항상 호스티드. 외부 패키지 새 버전·남의 코드가 상주 러너에서
-#     install 스크립트를 돌리면 흔적이 다음 잡(같은 PC의 다른 저장소 포함)과 Windows 드라이브의
-#     인증 정보까지 닿는다. 판정은 PR 작성자로 한다(github.actor는 재실행한 사람으로 바뀐다).
-#     ⚠️ 삼항의 참 쪽에 falsy 값을 두지 말 것.
-#   - setup-node `cache: npm`·actions/cache는 셀프호스티드에서 끈다. $HOME이 잡 사이에 남아
-#     ~/.npm·에뮬레이터·브라우저가 이미 있는데, 그 액션들은 잡이 끝날 때 가정용 회선으로 다시
-#     올려 보낸다. 판정은 vars가 아니라 runner.environment로 한다(이벤트에 따라 러너가 갈린다).
-#   - 에뮬레이터는 firebase.json의 고정 포트(8080·9099·9199)를 쓰고 같은 PC의 다른 저장소도
-#     같은 번호를 쓴다 → 에뮬레이터 스텝은 `flock /tmp/firebase-emulators.lock`으로 줄 세운다
-#     (다른 저장소와 같은 잠금 파일). Windows 쪽에서 직접 띄운 에뮬레이터는 이 잠금이 못 막는다 —
-#     `port taken`으로 실패하면 `Get-NetTCPConnection -LocalPort 8080`으로 점유자를 본다.
-#   - `playwright install --with-deps`는 sudo가 필요해 셀프호스티드에서는 브라우저만 받는다.
-#     시스템 라이브러리는 러너 머신에 한 번 설치해 두었다(root로 `npx playwright install-deps
-#     chromium webkit`). 러너를 새로 만들면 이것부터 한다.
-#   - 러너 머신(WSL)은 Ubuntu 26.04라 Playwright WebKit이 불안정하다 → mobile-safari E2E만
-#     e2e-webkit 잡이 호스티드 ubuntu-24.04에서 돈다(e2e 잡의 E2E 스텝 주석 참고).
-#   - 실패 스텝 기록 없이 잡 여러 개가 한꺼번에 죽으면 코드가 아니라 러너(WSL·PC 전원)를 의심한다.
-#     `gh run rerun <id> --failed`로 충분하다.
+# 모든 잡은 GitHub 호스티드 러너에서 돈다. 공개 저장소라 분량이 무료이고, 외부 PR의 코드가 개인 PC에서
+# 실행되지 않아야 한다. PC 셀프호스티드 러너는 2026-11-24 공개 전환과 함께 정리했다 — 되돌리지 않는다.
 
 jobs:
   # 변경 경로 감지 — Functions 단위 테스트(~1.5분, 에뮬레이터 통합 포함)는 관련 경로 변경 시에만 실행한다.
   # shared/**는 Functions에서도 소비(shared/faqData.ts → functions/src/utils/faqData.ts)하므로
   # 반드시 포함한다. 워크플로 자체 변경 시에는 안전하게 전체 실행.
   changes:
-    # 러너 전환 — 파일 상단 "어느 러너에서 도는가" 참고.
-    runs-on: ${{ ((github.event.pull_request && (github.event.pull_request.user.login == 'dependabot[bot]' || github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       functions: ${{ steps.filter.outputs.functions }}
@@ -115,8 +92,7 @@ jobs:
   # scripts/security-audit.ts는 Node 내장 모듈만 쓴다. 설치가 깨지는 PR에서도 감사는
   # 돌아야 하므로 설치 단계를 아예 두지 않는다(Node 24의 네이티브 TS 실행 사용).
   security-audit:
-    # 러너 전환 — 파일 상단 "어느 러너에서 도는가" 참고.
-    runs-on: ${{ ((github.event.pull_request && (github.event.pull_request.user.login == 'dependabot[bot]' || github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       TZ: "Asia/Seoul"
@@ -138,8 +114,7 @@ jobs:
   functions-tests:
     needs: changes
     if: needs.changes.outputs.functions == 'true'
-    # 러너 전환 — 파일 상단 "어느 러너에서 도는가" 참고.
-    runs-on: ${{ ((github.event.pull_request && (github.event.pull_request.user.login == 'dependabot[bot]' || github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # 한때 이 잡이 CI 전체의 임계경로였다(테스트 스텝 953초 = 15.9분). 원인은 테스트 양이
     # 아니라 ts-jest 기본 모드였다 — 워커마다 TypeScript 프로그램 전체를 들고 있느라
     # (googleapis 등 거대한 .d.ts 포함) 워커 하나가 GB 단위로 부풀었고, 그걸 누르려고 건
@@ -157,7 +132,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
+          cache: npm
 
       - name: Install functions dependencies
         id: install
@@ -187,7 +162,7 @@ jobs:
           java-version: 21
 
       - name: Cache Firebase emulators
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
@@ -195,13 +170,11 @@ jobs:
 
       - name: Functions emulator integration tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: flock /tmp/firebase-emulators.lock npm run test:functions:emulator
+        run: npm run test:functions:emulator
 
   ci:
-    # 러너 전환 — 파일 상단 "어느 러너에서 도는가" 참고.
-    runs-on: ${{ ((github.event.pull_request && (github.event.pull_request.user.login == 'dependabot[bot]' || github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
-    # E2E를 별도 잡(e2e)으로 떼어낸 뒤 실측 ~5분(호스티드). 셀프호스티드는 같은 PC의 다른 저장소 잡과
-    # 겹치고 에뮬레이터 잠금을 기다릴 수 있어 30분으로 둔다.
+    runs-on: ubuntu-latest
+    # E2E를 별도 잡(e2e)으로 떼어낸 뒤 실측 ~5분. 러너 지연을 감안해 넉넉히 둔다.
     timeout-minutes: 30
     env:
       TZ: "Asia/Seoul"
@@ -223,7 +196,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
+          cache: npm
 
       - name: Install dependencies
         id: install
@@ -320,7 +293,7 @@ jobs:
           java-version: 21
 
       - name: Cache Firebase emulators
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
@@ -332,7 +305,7 @@ jobs:
       # 뜨지 않게 하고, 테스트 파일의 PROJECT_ID와 맞춘다(firebase.json singleProjectMode).
       - name: Security Rules tests (Firestore + Storage emulator)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: flock /tmp/firebase-emulators.lock npx --yes firebase-tools@15.35.0 emulators:exec --only firestore,storage --project demo-asset-survey "npx vitest run tests/firestore-rules.test.ts tests/storage-rules.test.ts"
+        run: npx --yes firebase-tools@15.35.0 emulators:exec --only firestore,storage --project demo-asset-survey "npx vitest run tests/firestore-rules.test.ts tests/storage-rules.test.ts"
 
   # ── E2E (별도 잡) ──
   # 한때 이 스텝들은 ci 잡 안에 있었고 그때는 그게 맞았다 — 임계경로가 functions 단위 테스트
@@ -360,8 +333,7 @@ jobs:
     # 아래 캐시(키에 OS 버전이 없다)가 24.04용 WebKit을 그대로 복원했고, 26.04에는 그 빌드가
     # 링크한 libicudata.so.74가 없어 mobile-safari 74건이 브라우저 실행 단계에서 전부 실패했다.
     # Playwright가 26.04를 공식 지원하는 버전으로 올라간 뒤 latest로 되돌리고 캐시 키에 이미지 OS를 넣는다.
-    # 러너 전환 — 파일 상단 "어느 러너에서 도는가" 참고.
-    runs-on: ${{ ((github.event.pull_request && (github.event.pull_request.user.login == 'dependabot[bot]' || github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-24.04') || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     # 25분이었다가 40분으로 올렸다. 실제 소요는 9~12분인데, `playwright install --with-deps`가
     # apt에서 OS 의존성을 받아오는 구간이 러너 미러 상태에 따라 20분을 넘긴 적이 있다
     # (#207에서 두 번 연속 그 지점에서 25분 제한에 걸려 cancelled — 테스트는 한 줄도 못 돌았다).
@@ -377,7 +349,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
+          cache: npm
 
       - name: Install dependencies
         id: install
@@ -418,7 +390,7 @@ jobs:
           java-version: 21
 
       - name: Cache Firebase emulators
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
@@ -430,7 +402,7 @@ jobs:
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
@@ -439,10 +411,8 @@ jobs:
       - name: Install Playwright browsers
         id: pw-install
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        # 호스티드는 webkit을 함께 설치한다 — 아래 E2E가 mobile-safari 프로젝트를 포함한다.
-        # 셀프호스티드는 chromium만(mobile-safari는 e2e-webkit 잡이 호스티드에서 돈다).
-        # --with-deps는 sudo apt-get을 부른다 — 셀프호스티드는 브라우저만 받는다(라이브러리는 머신에 설치돼 있다).
-        run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps chromium webkit' || 'chromium' }}
+        # webkit을 함께 설치한다 — 아래 E2E가 mobile-safari 프로젝트를 포함한다.
+        run: npx playwright install --with-deps chromium webkit
 
       # ── E2E (비인증) ──
       # 오랫동안 **Chromium 데스크톱 단독**이었다. 이 앱은 PWA·오프라인·IndexedDB가 핵심인데
@@ -456,20 +426,11 @@ jobs:
       # 데스크톱 webkit(Safari on macOS)은 이 서비스의 사용자 비중이 낮아 PR마다 돌릴 값이
       # 아니라고 보고 주간 워크플로(e2e-cross-browser.yml)로 넘겼다. CI 소요를 늘리지 않으면서
       # 실제 공백만 메우기 위한 배분이다.
-      #
-      # 셀프호스티드에서는 mobile-safari를 빼고 돈다 — 러너 머신(WSL)이 Ubuntu 26.04인데 Playwright가
-      # 아직 26.04의 WebKit을 공식 지원하지 않는다. 2026-11-21 첫 셀프호스티드 실행에서 mobile-safari만
-      # 13건 실패·12건 불안정(`TypeError: Importing a module script failed`로 랜딩이 안 뜸), chromium·
-      # mobile-chrome은 전부 통과했다. 아래 e2e 잡 runs-on 위 주석의 24.04 고정과 같은 뿌리다.
-      # 그 몫은 e2e-webkit 잡이 호스티드 ubuntu-24.04에서 따로 돌려 게이트를 비우지 않는다.
       - name: E2E tests (chromium · mobile-chrome · mobile-safari)
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
-        # vite preview 포트를 같은 PC의 다른 저장소(4173 기본값)와 겹치지 않게 따로 두고,
-        # 이 저장소의 E2E 두 개(PR·master)가 동시에 뜨지 않게 잠근다.
-        run: flock /tmp/asset-survey-e2e.lock ${{ runner.environment == 'self-hosted' && 'npx playwright test --project=chromium --project=mobile-chrome' || 'npm run test:e2e' }}
+        run: npm run test:e2e
         env:
           CI: true
-          E2E_PREVIEW_PORT: 4273
 
       # 인증 E2E — 에뮬레이터(auth,firestore) 위에서 로그인·역할 리다이렉트·오프라인 동기화 검증
       # 비인증 E2E와 검증 대상이 겹치지 않으므로 그쪽 실패에 묶지 않는다.
@@ -477,7 +438,7 @@ jobs:
       # 데이터 공간이 맞는다. 규칙 테스트 스텝과 같은 이유로 실제 프로젝트 ID로 뜨지 않게 한다.
       - name: Authed E2E (emulator)
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
-        run: flock /tmp/firebase-emulators.lock npx --yes firebase-tools@15.35.0 emulators:exec --only auth,firestore --project demo-asset-survey "npx playwright test -c playwright.emulator.config.ts"
+        run: npx --yes firebase-tools@15.35.0 emulators:exec --only auth,firestore --project demo-asset-survey "npx playwright test -c playwright.emulator.config.ts"
         env:
           CI: true
 
@@ -487,85 +448,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-failure-artifacts
-          path: |
-            test-results/
-            playwright-report/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # ── E2E mobile-safari (셀프호스티드 모드에서만, 호스티드에서) ──
-  # 위 e2e 잡이 셀프호스티드에서 돌 때 빠지는 mobile-safari 몫이다(그 잡의 E2E 스텝 주석 참고).
-  # e2e 잡이 호스티드로 도는 경우(CI_RUNNER 없음·Dependabot·포크 PR)에는 거기서 이미 돌므로 건너뛴다 —
-  # 아래 조건의 뒷부분은 e2e 잡 runs-on의 호스티드 판정과 같은 식이다.
-  # Playwright가 Ubuntu 26.04의 WebKit을 지원하게 되면 이 잡을 지우고 e2e 잡에서 다시 함께 돌린다.
-  e2e-webkit:
-    needs: changes
-    if: >-
-      needs.changes.outputs.code == 'true' && vars.CI_RUNNER != ''
-      && !(github.event.pull_request && (github.event.pull_request.user.login == 'dependabot[bot]'
-      || github.event.pull_request.head.repo.full_name != github.repository))
-    runs-on: ubuntu-24.04
-    # e2e 잡과 같은 이유(apt 미러 지연)로 넉넉히 둔다. 실측은 첫 실행 뒤 적는다.
-    timeout-minutes: 30
-    env:
-      TZ: "Asia/Seoul"
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Node 24
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Create .env file
-        # 포크 PR에는 GitHub가 비밀값을 넘기지 않는다 — 그때만 에뮬레이터용 가짜 Firebase 값으로 빌드해
-        # 빌드·번들 예산·E2E(비로그인 화면 + 에뮬레이터 로그인)를 그대로 돌린다. 운영 Firebase에는 닿지 않는다.
-        # 저장소 안 실행에서 비밀값이 비면 예전처럼 빌드가 멈춘다(설정 사고를 조용히 넘기지 않게).
-        # 2026-11-25 외부 기여 #49가 빌드에서 멈춰 E2E를 못 돌고 저장소 브랜치로 옮겨야 했던 뒤 넣었다.
-        env:
-          ENV_FILE: ${{ secrets.ENV_FILE }}
-          FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-        run: |
-          if [ -n "$ENV_FILE" ]; then
-            printf '%s\n' "$ENV_FILE" > .env
-          elif [ "$FORK_PR" = "true" ]; then
-            echo "::notice title=가짜 Firebase 설정으로 빌드::포크 PR이라 비밀값이 없어 .env.emulator.local.example의 가짜 값으로 빌드합니다. 운영 Firebase에는 닿지 않습니다."
-            grep -v '^VITE_USE_EMULATOR' .env.emulator.local.example > .env
-          else
-            echo "::error::ENV_FILE 비밀값이 비어 있습니다(포크 PR이 아닌데). 저장소 Settings → Secrets에서 확인하세요."
-            exit 1
-          fi
-
-      - name: Build
-        run: npm run build
-
-      - name: Get Playwright version
-        id: pw-version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-webkit-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
-
-      - name: Install Playwright WebKit
-        run: npx playwright install --with-deps webkit
-
-      - name: E2E tests (mobile-safari)
-        run: npx playwright test --project=mobile-safari
-        env:
-          CI: true
-
-      - name: Upload E2E failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-webkit-failure-artifacts
           path: |
             test-results/
             playwright-report/

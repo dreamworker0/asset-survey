@@ -16,12 +16,12 @@ description: Git 커밋 메시지 작성 규칙. commitlint로 자동 강제되�
 
 | 타입 | 용도 | 예시 |
 |------|------|------|
-| `feat` | 새 기능 추가 | `feat: 하이패스 충전 내역 PDF 내보내기 추가` |
-| `fix` | 버그 수정 | `fix: 예약 목록에서 organizationId 누락 수정` |
+| `feat` | 새 기능 추가 | `feat: 불용 결정 서류 PDF 내보내기 추가` |
+| `fix` | 버그 수정 | `fix: 재물 목록에서 organizationId 누락 수정` |
 | `refactor` | 리팩토링 (동작 변경 없음) | `refactor: 직접 Firestore 호출을 헬퍼 함수로 분리` |
 | `chore` | 설정, 문서, 의존성 등 | `chore: 배포 전 CHANGELOG 및 환경 변수 갱신` |
 | `style` | 코드 포맷팅 (동작 변경 없음) | `style: ESLint 경고 수정 및 코드 정렬` |
-| `test` | 테스트 추가/수정 | `test: 예약 취소 훅 단위 테스트 추가` |
+| `test` | 테스트 추가/수정 | `test: 불용 신청 취소 훅 단위 테스트 추가` |
 | `perf` | 성능 개선 | `perf: Firestore 쿼리 최적화로 읽기 50% 감소` |
 | `ci` | CI/CD 설정 변경 | `ci: GitHub Actions에 Node 24 강제 설정` |
 | `docs` | 문서만 변경 | `docs: OPERATIONS.md 운영 체크리스트 갱신` |

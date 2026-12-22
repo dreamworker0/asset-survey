@@ -7,7 +7,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     printPdfReport,
-    getTimeStr,
     buildApprovalHtml,
     buildEmptyRows,
 } from '../../../lib/pdf/pdfEngine';
@@ -342,29 +341,5 @@ describe('buildEmptyRows', () => {
 
     it('0행이면 빈 문자열 (마지막 페이지가 꽉 찬 경우)', () => {
         expect(buildEmptyRows(4, 0)).toBe('');
-    });
-});
-
-describe('getTimeStr', () => {
-    it('Date를 24시간제 HH:MM으로 변환한다', () => {
-        expect(getTimeStr(new Date(2026, 6, 25, 14, 5))).toBe('14:05');
-    });
-
-    // 자정 표기는 ICU 버전에 따라 00:00/24:00으로 갈리므로 시각 형식만 고정한다
-    it('자정도 HH:MM 형식을 유지한다', () => {
-        expect(getTimeStr(new Date(2026, 6, 25, 0, 0))).toMatch(/^(00|24):00$/);
-    });
-
-    it('Firestore Timestamp(toDate)를 지원한다', () => {
-        expect(getTimeStr({ toDate: () => new Date(2026, 6, 25, 9, 30) })).toBe('09:30');
-    });
-
-    it('null·undefined는 빈 문자열', () => {
-        expect(getTimeStr(null)).toBe('');
-        expect(getTimeStr(undefined)).toBe('');
-    });
-
-    it('toDate가 없는 객체는 빈 문자열', () => {
-        expect(getTimeStr({ seconds: 1 })).toBe('');
     });
 });

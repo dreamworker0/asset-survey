@@ -191,8 +191,3 @@ export function progressBySpace(targets: SurveyTarget[], scans: Scan[]): Map<str
     }
     return out;
 }
-
-/** 한 공간의 대상 중 아직 못 찾은 것 */
-export function remainingIn(target: SurveyTarget | undefined, scannedAssetIds: Set<string>): SurveyTargetItem[] {
-    return (target?.items ?? []).filter((i) => !scannedAssetIds.has(i.id));
-}
