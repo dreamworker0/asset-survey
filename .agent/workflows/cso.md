@@ -2,7 +2,7 @@
 description: 공격자 관점 주기적 보안 감사 — 멀티테넌트 격리·Secrets·LLM/Gemini·스킬 공급망을 확신도 게이트로 점검하고 확정 발견을 정적 규칙·테스트로 환류한다
 ---
 
-# /cso — 차량운행일지 보안 감사
+# /cso — 재물조사 보안 감사
 
 > **철학**: "공격자처럼 생각하고, 방어자처럼 보고한다." 누락 0보다 **노이즈 0**을 우선한다.
 > 검증된 발견 3건이, 진짜 3건 + 이론적 12건보다 낫다. 현실적 익스플로잇 경로 없는 이론적 위험은 보고하지 않는다.
@@ -25,7 +25,7 @@ description: 공격자 관점 주기적 보안 감사 — 멀티테넌트 격리
 취약점 스캔 전에 공격면을 먼저 지도화한다:
 - **Functions 엔드포인트**: [functions/src/index.ts](../../functions/src/index.ts)의 export — callable / HTTP / Firestore 트리거 / 스케줄. 각 진입점의 인증·권한 경계.
 - **데이터 경계**: [src/lib/firestore/](../../src/lib/firestore/) 도메인 파일, [firestore.rules](../../firestore.rules), [storage.rules](../../storage.rules), [firestore.indexes.json](../../firestore.indexes.json).
-- **외부 통합**: Gemini OCR, Google Calendar OAuth, FCM, 알림톡/이메일 발신, 운영자 경보 메일(core/adminAlertMail). Discord 웹훅은 2026-11-29 코드를 걷어냈다 — 다시 생기면 처리방침 수탁자 고지부터 확인.
+- **외부 통합**: Gemini(서류 OCR·도움말 AI), FCM, 알림톡/이메일 발신, 운영자 경보 메일(core/adminAlertMail). Discord 웹훅은 2026-11-29 코드를 걷어냈다 — 다시 생기면 처리방침 수탁자 고지부터 확인.
 - **시크릿 표면**: `.env`/`.env.local`, `.firebaserc`, [firebase.json](../../firebase.json), 서비스계정, CI 시크릿.
 
 산출: 진입점·경계 목록(다음 Phase의 스캔 대상).
@@ -33,7 +33,7 @@ description: 공격자 관점 주기적 보안 감사 — 멀티테넌트 격리
 ## Phase A — Secrets
 
 - `.env`/`.env.local`이 추적·노출되지 않는지(절대규칙 #5). `git log`/`git grep`으로 **히스토리에 커밋된 적 있는지** 확인.
-- 하드코딩된 Gemini 키·OAuth 시크릿·서비스계정·Discord 웹훅 URL (소스·스크립트·CI yaml).
+- 하드코딩된 Gemini 키·서비스계정·Discord 웹훅 URL (소스·스크립트·CI yaml).
 - **검증**: 키 형식(prefix·길이)으로만 확인하고 **실제 API로 테스트하지 않는다.**
 - 유출 확정 시 대응 플레이북 포함: 폐기 → 재발급 → 히스토리 스크럽 → 노출 기간 감사 → 공급자 로그 확인.
 
@@ -47,7 +47,7 @@ description: 공격자 관점 주기적 보안 감사 — 멀티테넌트 격리
 
 ## Phase C — LLM / Gemini OCR ⭐
 
-- **프롬프트 인젝션**: 사용자가 업로드한 계기판 이미지·증빙 서류가 시스템 프롬프트 구성에 어떻게 흘러가는지 추적. OCR 결과를 신뢰 경계 없이 다음 프롬프트/명령에 주입하는 곳.
+- **프롬프트 인젝션**: 사용자가 업로드한 증빙 서류와 도움말 AI 질문이 시스템 프롬프트 구성에 어떻게 흘러가는지 추적. OCR 결과를 신뢰 경계 없이 다음 프롬프트/명령에 주입하는 곳.
 - **출력 무검증 렌더링**: OCR 결과 텍스트를 이스케이프 없이 렌더링/저장하는 경로.
 - **비용 증폭(DoS 제외의 예외)**: 악의적 사용자가 대용량·다수 이미지로 Gemini 호출을 폭증시킬 수 있는지 — 호출 횟수·크기·인증 제한. [ocr-cost-security §](../rules/ocr-cost-security.md) 기준 대비 실제 코드 점검.
 

@@ -1,9 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const isCI = !!process.env.CI;
-// CI의 vite preview 포트. 셀프호스티드 러너는 같은 PC에서 다른 저장소의 E2E와 함께 돌아
-// 기본값 4173이 겹칠 수 있어 ci.yml이 따로 정한다. --strictPort로 다른 앱에 붙는 일을 막는다.
-const previewPort = Number(process.env.E2E_PREVIEW_PORT) || 4173;
+// CI의 vite preview 포트. --strictPort로 이미 떠 있는 다른 앱에 붙는 일을 막는다.
+const previewPort = 4173;
 
 export default defineConfig({
     testDir: './e2e',

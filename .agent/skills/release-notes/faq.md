@@ -45,6 +45,7 @@ FAQ는 사용자가 직접 읽는 안내서이므로 친절하고 전문적인 �
 ```typescript
 export interface FAQItem {
     id: string;      // 영문 케밥 케이스(kebab-case). 예: "new-feature-guide"
+    category: FaqCategory; // FAQ_CATEGORIES 중 하나 — 도움말 화면의 묶음
     question: string; // 사용자의 입장에서 작성된 질문. 예: "새로운 기능은 어떻게 쓰나요?"
     answer: string[]; // 절차별로 나눈 문자열 배열.
 }
@@ -53,12 +54,12 @@ export interface FAQItem {
 **[작성 예시]**
 ```typescript
 {
-    id: "admin-edit-log",
-    question: "권한을 가진 관리자는 다른 직원의 운행일지를 수정하거나 대신 작성할 수 있나요?",
+    id: "asset-price-hidden",
+    category: "재물 목록·QR 라벨",
+    question: "직원 화면에는 왜 재물 금액이 안 보이나요?",
     answer: [
-        "아니요. 관리자라 하더라도 타인의 운행 기록을 임의로 수정하는 기능은 제공하지 않습니다.",
-        "차량운행일지는 국세청 증빙 및 책임 소재를 명확히 하기 위해 **'작성자 본인'만 자신의 일지를 수정**할 수 있도록 설계되어 있습니다.",
-        "내용에 오류나 누락이 발견된 경우, 관리자가 임의로 수정하시는 대신 해당 직원(작성자)에게 직접 수정을 요청해 주시기 바랍니다."
+        "금액은 회계 정보라 **기관관리자만** 볼 수 있도록 만들어져 있어요.",
+        "금액을 확인해야 하면 기관의 재물 담당자에게 문의해 주세요."
     ],
 }
 ```

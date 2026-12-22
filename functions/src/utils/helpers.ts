@@ -4,30 +4,12 @@
  */
 import type { Response } from "express";
 import type { Request } from "firebase-functions/v2/https";
-import { getAuth } from "firebase-admin/auth";
 import { HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { captureError } from "../core/monitoring";
 import { checkRateLimitByUid, type RateLimitFailMode } from "../utils/rateLimit";
 import { getRateLimits, type RateLimitKey } from "../utils/constants";
 
 type Severity = "DEBUG" | "INFO" | "WARNING" | "ERROR";
-
-/**
- * HTTP 요청에서 Firebase Auth ID 토큰을 검증
- * Authorization: Bearer <idToken> 헤더에서 토큰을 추출하여 검증한다.
- * @returns 검증된 사용자 UID, 실패 시 null
- */
-export async function verifyAuthToken(req: Request): Promise<string | null> {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith("Bearer ")) return null;
-    const idToken = authHeader.slice(7);
-    try {
-        const decoded = await getAuth().verifyIdToken(idToken);
-        return decoded.uid;
-    } catch {
-        return null;
-    }
-}
 
 /**
  * 구조화 로깅 — Cloud Logging에서 severity 기반 필터링 가능
@@ -286,22 +268,3 @@ export async function fetchPromptImages(
     }
     return images;
 }
-
-/**
- * 스케줄러 heartbeat 기록 — _health/{schedulerName} 문서에 마지막 실행 시각 저장
- * 헬스 체크에서 이 값을 읽어 스케줄러가 정상 동작 중인지 판단한다.
- */
-export async function recordHeartbeat(schedulerName: string): Promise<void> {
-    try {
-        const { getFirestore, FieldValue } = await import("firebase-admin/firestore");
-        const db = getFirestore();
-        await db.collection("_health").doc(schedulerName).set({
-            lastRun: FieldValue.serverTimestamp(),
-            updatedAt: new Date().toISOString(),
-        }, { merge: true });
-    } catch (err) {
-        // heartbeat 실패가 스케줄러 자체를 중단시키면 안 됨
-        console.warn(`[Heartbeat] ${schedulerName} 기록 실패:`, (err as Error).message);
-    }
-}
-

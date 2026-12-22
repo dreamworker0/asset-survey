@@ -12,6 +12,8 @@ import {
     extractInlineCodePaths,
     extractScriptCommandPaths,
     extractHookScriptPaths,
+    extractShortCodePaths,
+    findForeignProjectIds,
 } from '../check-harness';
 
 describe('extractRelativeLinks', () => {
@@ -207,5 +209,27 @@ describe('findRelativeHookCommands', () => {
 
     it('실제 .claude/settings.json에는 상대 경로 훅이 없다', () => {
         expect(findRelativeHookCommands(readFileSync(join(ROOT, '.claude', 'settings.json'), 'utf-8'))).toEqual([]);
+    });
+});
+
+describe('extractShortCodePaths', () => {
+    it('소스 루트를 뺀 파일 경로만 뽑는다', () => {
+        const md = '훅 `hooks/useAuth.tsx`와 `core/gemini.ts:12` — `src/lib/notify.ts`·`lib/firestore`·`hooks/{domain}/`는 대상이 아니다';
+        expect(extractShortCodePaths(md)).toEqual(['hooks/useAuth.tsx', 'core/gemini.ts']);
+    });
+
+    it('펜스 코드 블록의 예시 경로는 무시한다', () => {
+        expect(extractShortCodePaths('```\n`hooks/useFake.ts`\n```')).toEqual([]);
+    });
+});
+
+describe('findForeignProjectIds', () => {
+    it('코드 블록의 명령에 남은 다른 프로젝트 이름·번호를 찾는다', () => {
+        const md = '```bash\ngcloud config set project vehicle-drive-log\n```\n1066541065552-compute@developer.gserviceaccount.com';
+        expect(findForeignProjectIds(md)).toEqual(['vehicle-drive-log', '1066541065552']);
+    });
+
+    it('이 저장소 프로젝트만 있으면 비어 있다', () => {
+        expect(findForeignProjectIds('gcloud config set project asset-survey-sp')).toEqual([]);
     });
 });

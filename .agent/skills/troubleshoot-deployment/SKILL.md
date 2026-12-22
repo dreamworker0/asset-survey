@@ -42,30 +42,33 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
 **해결책**:
 - `vitest.config.js`의 `test.env`에 테스트용 `VITE_FIREBASE_*` 값이 있는지 확인하거나(현재 설정에 들어 있다) Mock 설정(`vi.mock`)을 통해 Firebase 초기화 부분을 모의(Mock) 객체로 우회한다.
 
+> 아래 명령의 `<프로젝트 번호>`는 `gcloud projects describe asset-survey-sp --format="value(projectNumber)"`로,
+> `<배포용 서비스 계정 이메일>`은 GitHub 시크릿 `FIREBASE_SERVICE_ACCOUNT`에 넣은 계정([OPERATIONS.md](../../../OPERATIONS.md) 2.4)으로 바꿔 쓴다.
+
 ### 2.5 새 시크릿·새 공개 HTTP 함수 첫 배포 시 IAM 권한 거부 (403 setIamPolicy)
 **증상**: CI 배포의 "Deploy Functions & Rules" 단계가 아래 중 하나로 실패.
 - `Permission 'secretmanager.secrets.setIamPolicy' denied for resource '.../secrets/<NAME>'`
 - `Missing required permission ... cloudfunctions.functions.setIamPolicy ... to deploy the following functions: <fn>`
 
-**원인**: CI 배포 서비스계정(`firebase-adminsdk-fbsvc@vehicle-drive-log.iam.gserviceaccount.com`)은 `roles/editor`를 갖는데, **Editor 역할에는 `setIamPolicy` 계열 권한이 빠져 있다**(IAM 정책 변경은 admin/owner 역할에만 포함). 그래서:
-- **새 `defineSecret`을 쓰는 함수를 처음 배포**하면, 런타임 SA(`1066541065552-compute@developer.gserviceaccount.com`)에 시크릿 읽기 권한(secretAccessor)을 걸어야 하는데 그 IAM 설정에서 막힌다. (기존 시크릿은 바인딩이 이미 있어 재배포 시 통과)
+**원인**: CI 배포 서비스계정(`<배포용 서비스 계정 이메일>`)은 `roles/editor`를 갖는데, **Editor 역할에는 `setIamPolicy` 계열 권한이 빠져 있다**(IAM 정책 변경은 admin/owner 역할에만 포함). 그래서:
+- **새 `defineSecret`을 쓰는 함수를 처음 배포**하면, 런타임 SA(`<프로젝트 번호>-compute@developer.gserviceaccount.com`)에 시크릿 읽기 권한(secretAccessor)을 걸어야 하는데 그 IAM 설정에서 막힌다. (기존 시크릿은 바인딩이 이미 있어 재배포 시 통과)
 - **새 공개 HTTP 함수(onRequest, 미인증 호출용 — 예: 웹훅)를 처음 배포**하면, invoker를 공개(allUsers)로 여는 초기 IAM 설정에서 막힌다. (기존 HTTP 함수는 이미 바인딩이 있어 통과)
 
 **해결책** (프로젝트 소유자가 1회 부여, 이후 영구히 자동 처리):
 - **새 시크릿**: 런타임 SA에 시크릿별 읽기 권한을 미리 부여하면, 배포 시 CLI가 "이미 있음"을 확인하고 setIamPolicy 호출을 건너뛴다.
   ```powershell
-  gcloud secrets add-iam-policy-binding <SECRET_NAME> --member="serviceAccount:1066541065552-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor" --project=vehicle-drive-log
+  gcloud secrets add-iam-policy-binding <SECRET_NAME> --member="serviceAccount:<프로젝트 번호>-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor" --project=asset-survey-sp
   ```
 - **새 공개 HTTP 함수**: 배포 SA에 Cloud Functions Admin 역할 부여(`cloudfunctions.functions.setIamPolicy` 포함). 이미 있는 Editor에 더해지는 것이라 실질 확장은 setIamPolicy뿐.
   ```powershell
-  gcloud projects add-iam-policy-binding vehicle-drive-log --member="serviceAccount:firebase-adminsdk-fbsvc@vehicle-drive-log.iam.gserviceaccount.com" --role="roles/cloudfunctions.admin"
+  gcloud projects add-iam-policy-binding asset-survey-sp --member="serviceAccount:<배포용 서비스 계정 이메일>" --role="roles/cloudfunctions.admin"
   ```
 - 권한 부여 후 실패한 배포를 재실행: `gh run rerun <deploy_run_id> --failed`.
 - 순수 백그라운드 트리거(onDocumentCreated 등)는 공개 invoker가 아니므로 이 문제 없음. **공개 onRequest만** 해당.
 - 참고: 시크릿 값 갱신(`firebase functions:secrets:set`) 후에는 함수 재배포가 있어야 새 버전이 반영된다. 로컬 재배포 프롬프트(`Y/n`)는 **n**(로컬 배포 금지) 후 CI 재배포로 반영.
 
 ### 2.6 Firestore 백업(export)이 `7 PERMISSION_DENIED: The caller does not have permission`
-**증상**: `dailyNightlyBatch`의 `backupFirestore` 스텝만 매일 밤 실패. Sentry 컨텍스트는
+**증상**: `dailyNightlyBatch`의 `backupFirestore` 스텝만 매일 밤 실패. 오류 로그의 컨텍스트는
 `{ "context": "dailyNightlyBatch", "step": "backupFirestore" }`.
 
 **원인은 셋 중 하나다. 에러 문구만으로는 1·3을 구분할 수 없다.**
@@ -91,14 +94,14 @@ description: Cloud Functions, 프론트엔드 빌드 및 배포 시 발생하는
    (Console → Firestore → 가져오기/내보내기 화면 상단에 표시). 같은 프로젝트 버킷이면 보통 자동으로
    되지만, 안 되면 그 계정에 버킷 쓰기를 준다.
    ```powershell
-   gcloud storage buckets add-iam-policy-binding gs://vehicle-drive-log-backups --member="serviceAccount:service-1066541065552@gcp-sa-firestore.iam.gserviceaccount.com" --role="roles/storage.admin"
+   gcloud storage buckets add-iam-policy-binding gs://asset-survey-sp-backups --member="serviceAccount:service-<프로젝트 번호>@gcp-sa-firestore.iam.gserviceaccount.com" --role="roles/storage.admin"
    ```
-   호출을 거는 런타임 SA(`1066541065552-compute@developer.gserviceaccount.com`)에는 export 권한이 필요하다.
+   호출을 거는 런타임 SA(`<프로젝트 번호>-compute@developer.gserviceaccount.com`)에는 export 권한이 필요하다.
    **`roles/editor`로는 안 된다** — Editor에는 Firestore import/export 권한이 빠져 있고, 그래서
    `datastore.importExportAdmin`이 별도 역할로 존재한다(2026-08-10에 런타임 SA가 Editor를
    갖고 있는데도 export가 거부되던 상태가 이것이었다).
    ```powershell
-   gcloud projects add-iam-policy-binding vehicle-drive-log --member="serviceAccount:1066541065552-compute@developer.gserviceaccount.com" --role="roles/datastore.importExportAdmin"
+   gcloud projects add-iam-policy-binding asset-survey-sp --member="serviceAccount:<프로젝트 번호>-compute@developer.gserviceaccount.com" --role="roles/datastore.importExportAdmin"
    ```
 
    > ⚠️ **명령은 한 줄로 쓴다.** 이 서비스의 조치는 Windows PowerShell에서 이뤄지는데,
@@ -126,7 +129,7 @@ have permission"이라는 문구도 호출자를 가리킨다). 서비스 에이
 작은 컬렉션만 지정하면 비용도 거의 들지 않는다.
 
 ```powershell
-gcloud firestore export gs://vehicle-drive-log-backups/backups/firestore/manual-test --collection-ids=system --project vehicle-drive-log
+gcloud firestore export gs://asset-survey-sp-backups/backups/firestore/manual-test --collection-ids=system --project asset-survey-sp
 ```
 
 **이 명령은 사람(Owner) 자격으로 돌기 때문에 두 원인을 갈라 준다.**

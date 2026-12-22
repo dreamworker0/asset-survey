@@ -64,15 +64,6 @@ interface ReportPage<T> {
 
 export { formatDate, formatNumber, escapeHtml };
 
-/** Firestore timestamp → 시각 문자열 */
-export function getTimeStr(createdAt: unknown): string {
-    if (!createdAt) return '';
-    const d = createdAt instanceof Date ? createdAt
-        : (createdAt as { toDate?: () => Date }).toDate?.() || null;
-    if (!d) return '';
-    return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
-}
-
 // ── 공통 HTML 빌더 ──
 
 /**

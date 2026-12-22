@@ -58,14 +58,9 @@ jobs:
       || (github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_repository.full_name == github.repository)
-    # 러너 전환 — 리포 변수 DEPLOY_RUNNER=self-hosted면 사용자 PC의 WSL 러너, 지우면 즉시 호스티드
-    # (`gh variable delete DEPLOY_RUNNER --repo dreamworker0/asset-survey`). CI_RUNNER와 따로 둔 이유는
-    # PC가 꺼져 배포가 큐에 묶일 때 **배포만** 호스티드로 돌릴 수 있어야 해서다.
-    # 2026-11-22 사용자 결정으로 옮겼다. 대가: 운영 서비스 계정 키가 이 PC 러너 디스크를 거친다 —
-    # 그래서 키를 쓰는 모든 스텝이 trap EXIT로 키 파일을 지운다(끝의 rm -f는 실패 경로에서 돌지 않는다).
-    # 같은 PC의 다른 저장소들은 같은 이유로 배포를 호스티드에 두었다(통합돌봄 deploy.yml 주석).
+    # 운영 서비스 계정 키를 다루는 잡이라 GitHub 호스티드 러너에서만 돌린다(개인 PC 러너로 되돌리지 않는다).
     # 이 잡은 workflow_run(원본 저장소 push)·수동 실행만 받으므로 포크·Dependabot 코드는 오지 않는다.
-    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # 평소 8분 안팎. 직전 배포와의 간격(최대 5분)·한도 초과 재시도(90초 + 재배포)를 더해 25분
     timeout-minutes: 25
     env:
@@ -88,8 +83,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          # 셀프호스티드는 $HOME의 ~/.npm이 이미 따뜻하고, 캐시 업로드가 가정용 회선을 붙잡는다(ci.yml 상단 참고)
-          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -185,7 +179,7 @@ jobs:
           set +e
           set -o pipefail
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
-          # 스텝이 어떻게 끝나든 키 파일을 지운다 — 셀프호스티드 러너는 /tmp가 다음 잡까지 남는다
+          # 스텝이 어떻게 끝나든 키 파일을 지운다
           trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$GOOGLE_APPLICATION_CREDENTIALS"
           LOG=$(mktemp)
@@ -219,7 +213,7 @@ jobs:
       - name: Deploy Firestore Indexes
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
-          # 스텝이 어떻게 끝나든 키 파일을 지운다 — 셀프호스티드 러너는 /tmp가 다음 잡까지 남는다
+          # 스텝이 어떻게 끝나든 키 파일을 지운다
           trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$GOOGLE_APPLICATION_CREDENTIALS"
           npx --yes "$FIREBASE_TOOLS" deploy --only firestore:indexes --non-interactive --project "${{ vars.FIREBASE_PROJECT_ID }}"
@@ -242,11 +236,10 @@ jobs:
           PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
-          # 스텝이 어떻게 끝나든 키 파일을 지운다 — 셀프호스티드 러너는 /tmp가 다음 잡까지 남는다
+          # 스텝이 어떻게 끝나든 키 파일을 지운다
           trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$GOOGLE_APPLICATION_CREDENTIALS"
-          # gcloud를 쓰지 않는다 — 셀프호스티드(WSL) 러너의 gcloud는 사용자 Windows 설치본이라
-          # `gcloud auth activate-service-account`가 **사용자 PC의 gcloud 로그인 계정을 배포 계정으로 바꿔 버린다.**
+          # gcloud 로그인 상태를 바꾸지 않도록 gcloud를 쓰지 않는다.
           # 서버 함수 의존성(firebase-admin)에 딸린 google-auth-library로 같은 키에서 토큰만 받는다.
           ACCESS_TOKEN=$(cd functions && node -e "const {GoogleAuth}=require('google-auth-library');new GoogleAuth({scopes:['https://www.googleapis.com/auth/cloud-platform']}).getAccessToken().then(t=>process.stdout.write(t)).catch(e=>{console.error(e.message);process.exit(1)})")
           rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
@@ -258,7 +251,7 @@ jobs:
       - name: Deploy Hosting
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
-          # 스텝이 어떻게 끝나든 키 파일을 지운다 — 셀프호스티드 러너는 /tmp가 다음 잡까지 남는다
+          # 스텝이 어떻게 끝나든 키 파일을 지운다
           trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$GOOGLE_APPLICATION_CREDENTIALS"
           set +e

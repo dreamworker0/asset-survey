@@ -11,7 +11,7 @@ fi
 cd "${CLAUDE_PROJECT_DIR:-.}"
 
 # --- 1. 시간대 고정 ---
-# 예약·운행 시각 로직은 KST 전제. CI 워크플로와 동일하게 맞춘다.
+# 날짜·시각 로직은 KST 전제. CI 워크플로와 동일하게 맞춘다.
 # (vitest는 config에서 자체 고정하지만, Functions 테스트·스크립트 등 나머지를 위해 세션 전역에 설정)
 if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
     echo 'export TZ="Asia/Seoul"' >> "$CLAUDE_ENV_FILE"
@@ -48,8 +48,6 @@ if ! write_env_from_var "${ENV_FILE:-}" ".env"; then
             echo "VITE_FIREBASE_MEASUREMENT_ID=${VITE_FIREBASE_MEASUREMENT_ID:-}"
             echo "VITE_FIREBASE_VAPID_KEY=${VITE_FIREBASE_VAPID_KEY:-}"
             echo "VITE_RECAPTCHA_SITE_KEY=${VITE_RECAPTCHA_SITE_KEY:-}"
-            echo "VITE_TMAP_API_KEY=${VITE_TMAP_API_KEY:-}"
-            echo "VITE_HOLIDAY_API_KEY=${VITE_HOLIDAY_API_KEY:-}"
         } > .env
         echo "  .env 생성 (개별 VITE_ 변수에서)"
     elif [ -f .env.example ]; then

@@ -123,7 +123,7 @@ Step 4: Test ────────── npm test (변경 파일 관련 테�
 
 ## §3. 프리커밋 훅 (Pre-commit Hook)
 
-Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자동 실행한다 (2~3초).
+Git 커밋 시 `Husky` + `lint-staged`가 전체 타입 검사를 돌린 뒤 스테이징 파일에 ESLint와 관련 단위 테스트(`vitest related`)를 자동 실행한다.
 상세 설정은 [pre-commit](rules/pre-commit.md) 참고, 설치/재설치는 `/pre-commit` 워크플로우 참고.
 
 ---
@@ -152,7 +152,6 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
 - [ ] 공통 CSS 클래스 우선 사용 (`glass-card`, `btn-*`, `badge-*`)
 - [ ] 다크 모드 확인 → D8, [dark-mode-audit 스킬](skills/ui-patterns/dark-mode.md)
 - [ ] 터치 타겟 최소 48px → D16
-- [ ] 차량 표시 시 → [vehicle-color 스킬](skills/ui-patterns/vehicle-color.md)
 - [ ] 자동 교정 루프 실행 → §2
 
 ### 약관·동의·감사기록 건드릴 때
@@ -182,8 +181,8 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
   - `npm run check:release-notes`로 **공지 누락을 기계로 확인**한다 → [release-notes 스킬](skills/release-notes/SKILL.md)
   - `npm run check:faq`로 **FAQ 누락을 기계로 확인**한다 → [update-faq 스킬](skills/release-notes/faq.md). 공지는 그때 한 번 읽고 마는 글이고, 나중에 찾아보는 곳은 FAQ다 — 새 기능 공지에는 그것을 설명하는 FAQ id를 적는다(`"faq": ["some-id"]`, 필요 없으면 `[]`).
     (체크리스트만으로 놓친 전례가 있다 — 다섯 건이 공지 없이 배포됐다)
-- [ ] `구현계획서.md` 체크리스트 및 히스토리 최신 상태로 갱신
-- [ ] 브랜치 커밋 → PR → `gh pr merge <번호> --auto --squash`로 자동 머지 걸기 (master 직접 푸시는 보호 브랜치라 거부된다)
+- [ ] 제품·설계 결정이 있었다면 `결정기록.md`에 한 줄 추가
+- [ ] 브랜치 커밋 → PR → `gh pr merge <번호> --auto --squash`로 자동 머지 걸기 (master에 직접 푸시하지 않는다)
 - [ ] 머지 후 Deploy 결과(함수·Hosting 반영)를 확인해 보고한다. 연속 배포는 Deploy 워크플로가 간격·재시도로 막는다 → [ci-cd §2.4](rules/ci-cd.md)
 - [ ] Node.js 24 확인: `node --version`
 - [ ] 자동 교정 루프 전체 통과 → §2
@@ -254,20 +253,19 @@ Git 커밋 시 `Husky` + `lint-staged`가 스테이징 파일에 ESLint를 자�
 
 ### 5.7 옵션 기능은 설정 토글로 (운영자 방향, 2026-10-17)
 
-일부 기관만 쓸 기능을 새로 만들면 **처음부터 설정 › 기능 사용의 토글로** 넣는다. 254개 기관 대부분이
-쓰지 않는 기능이 모든 화면에 보이면 혼란과 자리 낭비가 된다. 외부 대여(#500)를 모든 관리자 화면에
-노출했다가 운영자 요청으로 토글로 옮긴 일(#521)이 계기다.
+일부 기관만 쓸 기능을 새로 만들면 **처음부터 기관 설정 항목으로** 넣는다. 대부분의 기관이 쓰지 않는
+기능이 모든 화면에 보이면 혼란과 자리 낭비가 된다(차량운행일지에서 모든 화면에 노출했다가 되돌린 일이 계기다).
 
 ```
 이 기능을 모든 기관이 쓰는가?
-   ├─ 예 (운행일지·예약의 기본 흐름) → 토글 없이 넣는다
-   └─ 아니오 → 기능 사용 토글을 함께 만든다
-        ├─ 새 기능 → 기본 꺼짐(opt-in, orgFeatures에서 `=== true`)
+   ├─ 예 (재물 목록·현장 스캔의 기본 흐름) → 토글 없이 넣는다
+   └─ 아니오 → 기관 설정 항목을 함께 만든다
+        ├─ 새 기능 → 기본 꺼짐(opt-in, 기관 문서 값이 `=== true`일 때만)
         └─ 이미 모두가 쓰던 기능에 끄는 토글을 붙임 → 기본 켜짐(`!== false`, 기존 화면이 갑자기 바뀌지 않게)
 ```
 
-- **껐을 때도 진행 중인 기록은 처리된다.** 예: 외부 대여를 꺼도 이미 등록한 대여의 표시·수정·반납은 된다. 새로 만드는 것만 막는다.
+- **껐을 때도 진행 중인 기록은 처리된다.** 이미 만들어진 기록의 표시·수정·마무리는 된다. 새로 만드는 것만 막는다.
 - **서버도 같은 기준으로 막는다.** 화면만 숨기면 설정을 바꾸기 전에 열어 둔 탭에서 계속 만들어진다(생성 코어에서 기관 문서의 플래그 확인).
 - **공지·FAQ에 켜는 방법을 적고**, 기능을 요청한 기관에 켜 달라고 안내하도록 완료 보고에서 운영자에게 알린다(기본 꺼짐이면 요청 기관도 처음엔 안 보인다).
-- 연결 절차(스키마 → orgFeatures → 설정 폼 → 화면·서버 → 테스트)와 설정 목록 배치 주의점은 [ui-patterns/settings.md §7-4](skills/ui-patterns/settings.md).
-- 기존 opt-in 선례: `reservationPassenger`(예약 화면 동승자), `refuelFlag`(주유·충전 필요 표시), `externalLoan`(외부 대여).
+- 연결 절차(스키마 → 설정 폼 → 화면·서버 → 테스트)와 설정 목록 배치 주의점은 [ui-patterns/settings.md §7-4](skills/ui-patterns/settings.md).
+- 기존 선례: 조사 방식(`src/components/admin/settings/SurveyModeSection.tsx`).

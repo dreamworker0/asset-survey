@@ -6,7 +6,7 @@ description: Firebase 로컬 Emulator에 프론트엔드 및 E2E 테스트용 �
 
 로컬 Emulator에 개발·E2E 테스트용 가상 데이터를 주입합니다.
 시드 로직의 단일 원본은 [e2e/emulator/seed.ts](../../e2e/emulator/seed.ts)입니다 —
-Auth 계정(admin/employee + custom claims `{ role, orgId }`), 조직(`e2e-org`), 차량을 만듭니다.
+Auth 계정(admin/employee + custom claims `{ role, orgId }`), 조직(`e2e-org`)과 조사 시나리오에 필요한 데이터를 만듭니다.
 
 > [!WARNING]
 > 반드시 에뮬레이터 환경변수(`FIREBASE_AUTH_EMULATOR_HOST` / `FIRESTORE_EMULATOR_HOST`)가

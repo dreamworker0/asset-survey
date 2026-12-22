@@ -15,7 +15,7 @@ description: 문서 갱신·검증 후 PR을 머지해 CI 배포를 트리거한
 1. Update Documentations
    - **지시사항**: 본격적인 배포를 시작하기 전, 다음 항목들을 갱신한다.
      - **사용자 앱 내 알림 문서**: `업데이트 소식`, `자주 하는 질문`, `사용 설명서` (최근 작업 내역 반영)
-     - **개발/프로젝트 문서**: `구현계획서.md`, `README.md` (마지막 수정 이후의 개선사항 요약 반영)
+     - **개발/프로젝트 문서**: `결정기록.md`, `README.md` (마지막 수정 이후의 개선사항 요약 반영)
    - 작업 내용을 모두 갱신한 후 다음 단계로 넘어간다.
 
 1-1. 업데이트 소식 누락 확인 (기계 판정):
@@ -74,8 +74,8 @@ Working directory: `.`
 
 ### --- [STEP 2: 브랜치 → PR → 머지 (CI 배포 트리거)] ---
 
-> ⚠️ **master에 직접 푸시하지 않는다 — 거부된다.** master는 보호 브랜치다(필수 PR · 필수 체크 `ci`·`e2e`·
-> `functions-tests`·`security-audit` · `enforce_admins: true`). 예전 이 단계는 `git push origin master`를 지시했지만
+> ⚠️ **master에 직접 푸시하지 않는다.** master는 보호 브랜치다(필수 PR · 필수 체크 `ci`·`e2e`·
+> `security-audit`). 관리자에게는 강제되지 않으므로(`enforce_admins: false`) 관리자 계정의 푸시는 통과할 수 있다 — 그래도 하지 않는다. 예전 이 단계는 `git push origin master`를 지시했지만
 > 실제 경로는 PR squash 머지뿐이다(2026-10-14 감사에서 정정).
 
 5. 브랜치에 커밋하고 PR을 연다:

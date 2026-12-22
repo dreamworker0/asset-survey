@@ -32,9 +32,6 @@ export interface PageBox {
 /** A4 가로 · 여백 12mm 10mm — 운행일지와 pdfEngine 계열 보고서 3종 */
 export const A4_LANDSCAPE_BOX: PageBox = { heightPx: PAGE_CONTENT_PX, width: '277mm' };
 
-/** A4 세로 · 여백 15/14/12/14mm — 일별 운행일지 */
-export const A4_PORTRAIT_DAILY_BOX: PageBox = { heightPx: mmToPx(297 - 15 - 12), width: `${210 - 28}mm` };
-
 /** 인쇄 시 반올림으로 1px이 넘쳐 빈 장이 붙는 것을 막는 여유 */
 const SAFETY_PX = 8;
 

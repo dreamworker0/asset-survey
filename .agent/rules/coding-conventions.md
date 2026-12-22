@@ -1,10 +1,10 @@
 ---
-description: 차량 운행일지 앱 코딩 컨벤션 및 에이전트 행동 규칙. 코드를 작성하거나 수정할 때 반드시 따른다.
+description: 재물조사 앱 코딩 컨벤션 및 에이전트 행동 규칙. 코드를 작성하거나 수정할 때 반드시 따른다.
 ---
 
 # 🤖 코딩 컨벤션 & 에이전트 규칙
 
-차량 운행일지 앱의 코드를 작성·수정할 때 따르는 규칙. `scripts/pr-review.ts`의 ALWAYS_RULES라 **모든 PR 리뷰 프롬프트에 항상 주입**된다.
+재물조사 앱의 코드를 작성·수정할 때 따르는 규칙. `scripts/pr-review.ts`의 ALWAYS_RULES라 **모든 PR 리뷰 프롬프트에 항상 주입**된다.
 
 > **이 문서의 원칙** — 파일 목록·디렉터리 트리를 여기에 적지 않는다. "어디를 보라"까지만 적고 "무엇이 있나"는 코드가 답한다. 목록은 반드시 낡고, 낡은 목록은 리뷰마다 틀린 전제를 주입한다.
 
@@ -54,14 +54,14 @@ description: 차량 운행일지 앱 코딩 컨벤션 및 에이전트 행동 �
 
 ```ts
 // ✅ 도메인 파일에서 export → index.ts에서 re-export → 컴포넌트는 index에서 import
-import { getVehicles, createReservation } from '../../lib/firestore';
+import { getAssets, createSpace } from '../../lib/firestore';
 
 // ❌ 컴포넌트에서 직접 Firestore 호출 — "한 건만 읽으니까"도 예외가 아니다
 ```
 
 ### 3.2 데이터 비정규화
 
-`driveLogs`에 `driverName`·`vehicleDisplayName`, `reservations`에 `reservedByName`·`vehicleName`을 저장해 JOIN을 피한다. 비정규화된 필드는 **원본 변경 시 함께 업데이트**한다.
+조회할 때마다 다른 문서를 읽지 않도록 화면에 필요한 값을 함께 저장할 수 있다. 비정규화한 필드는 **원본 변경 시 함께 업데이트**한다. 단 마감한 회차·불용 결정 서류처럼 **그 시점의 값을 남기는 스냅샷**은 나중에 원본이 바뀌어도 고치지 않는다.
 
 ### 3.3 조직 격리
 
@@ -86,13 +86,13 @@ try {
 
 | 대상 | 규칙 | 예시 |
 |------|------|------|
-| 컴포넌트 파일·함수 | PascalCase | `TodayDashboard.tsx` / `function TodayDashboard()` |
-| 이벤트 핸들러 | `handle` + 동사 | `handleStartDrive`, `handleSubmit` |
-| 상태 setter | `set` + 변수명 | `setLoading`, `setVehicles` |
-| 상수 | UPPER_SNAKE_CASE | `VEHICLE_COLORS`, `VEHICLE_TYPE_ICONS` |
-| Firestore 함수 | 동사 + 명사 | `getVehicles`, `createReservation` |
+| 컴포넌트 파일·함수 | PascalCase | `SpaceManager.tsx` / `function SpaceManager()` |
+| 이벤트 핸들러 | `handle` + 동사 | `handleStartSurvey`, `handleSubmit` |
+| 상태 setter | `set` + 변수명 | `setLoading`, `setAssets` |
+| 상수 | UPPER_SNAKE_CASE | `TERMS_VERSION`, `MAX_TARGETS_PER_SPACE` |
+| Firestore 함수 | 동사 + 명사 | `getAssets`, `createSpace` |
 | CSS 커스텀 클래스 | kebab-case | `glass-card`, `btn-primary` |
-| 주석 | 한글, 용도 설명 | `// 운행 시작 (예약에서)` |
+| 주석 | 한글, 용도 설명 | `// 조사 회차 시작 (대상 고정)` |
 
 ---
 
@@ -121,13 +121,7 @@ if (!ok) return;
 
 ---
 
-## 6. 차량 표시 상수
-
-차량 아이콘·색상은 `src/lib/constants.ts`에서 import하고 직접 재정의하지 않는다. 사용 규칙은 [vehicle-color 스킬](../skills/ui-patterns/vehicle-color.md), 시각 규격은 [design-system §5](design-system.md)가 단일 원본이다.
-
----
-
-## 7. 기술 스택 제약사항
+## 6. 기술 스택 제약사항
 
 - **React 19**: 함수 컴포넌트 + Hooks만 사용 (클래스 컴포넌트 금지).
 - **TypeScript**: `any` 금지. 구체 타입을 정의하거나 `unknown` + 타입 가드로 처리한다 (`@typescript-eslint/no-explicit-any` 경고 제로 유지).
@@ -139,11 +133,11 @@ if (!ok) return;
 
 ---
 
-## 8. 코드 품질 규칙
+## 7. 코드 품질 규칙
 
 1. **불필요한 의존성 금지** — 이미 쓰는 라이브러리로 해결되면 새 패키지를 추가하지 않는다.
 2. **커밋 메시지** — Conventional Commits 형식(commitlint가 강제) + 한국어 본문(관례).
 3. **console.error에 한글 설명 포함** — `console.error('로드 실패:', err)`.
 4. **JSX 중복 최소화** — 반복 UI는 함수나 서브 컴포넌트로 추출한다.
 5. **하드코딩 금지** — 매직 넘버·반복되는 문자열(연락처 이메일 등)은 상수로 뺀다. 역할 문자열은 상수 대신 `src/schemas/user.ts`에서 파생된 `UserRole` 타입으로 좁힌다.
-6. **외부 API 호출 절약** — TMap 등은 `429` 방지와 비용 절감을 위해 캐싱(localStorage·인메모리)이나 큐 패턴으로 호출을 최소화한다.
+6. **외부 API 호출 절약** — Gemini 등은 `429` 방지와 비용 절감을 위해 캐싱(localStorage·인메모리)이나 큐 패턴으로 호출을 최소화한다.

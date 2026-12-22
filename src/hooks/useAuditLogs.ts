@@ -14,7 +14,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useAuth } from './useAuth';
 import {
     getAuditLogs, getAuditLogsForExport, getOrganizationMembers,
-    AUDIT_LOG_PAGE_SIZE, AUDIT_LOG_EXPORT_MAX,
+    AUDIT_LOG_EXPORT_MAX,
 } from '../lib/firestore';
 import type { AuditLogKind } from '../lib/firestore';
 import type { AuditLog } from '../types/auditLog';
@@ -256,6 +256,3 @@ export default function useAuditLogs(): UseAuditLogsResult {
         loadMore, nameOf, exportExcel, exporting,
     };
 }
-
-/** 목록 하단의 '더 보기'가 한 번에 늘리는 건수 — 화면 안내 문구에 쓴다 */
-export const AUDIT_LOG_LOAD_MORE_SIZE = AUDIT_LOG_PAGE_SIZE;

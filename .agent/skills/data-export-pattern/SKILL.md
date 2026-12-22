@@ -5,68 +5,33 @@ description: PDF(인쇄 레이아웃) 및 Excel(xlsx 동적 로딩) 파일 내�
 
 # 📊 데이터 내보내기 패턴 (PDF & Excel Export)
 
-이 가이드는 차량운행일지 앱에서 표 형태의 통계/기록 데이터를 PDF(브라우저 인쇄 형태) 및 Excel(xlsx) 형식으로 파일 다운로드하는 통합 개발 스킬 패턴을 설명합니다.
+이 가이드는 재물조사 앱에서 표 형태의 통계/기록 데이터를 PDF(브라우저 인쇄 형태) 및 Excel(xlsx) 형식으로 파일 다운로드하는 통합 개발 스킬 패턴을 설명합니다.
 
 ---
 
-## 1. PDF 내보내기 패턴 (A4 가로 인쇄형)
+## 1. PDF 내보내기 패턴 (브라우저 인쇄)
 
-브라우저의 인쇄 기능(`window.print()`)을 활용해 A4 가로(Landscape)에 딱 맞춰 테이블을 인쇄/저장하는 HTML/CSS 기반 PDF 생성 패턴을 따릅니다.
+별도 PDF 라이브러리 없이 HTML을 새 창에 그려 브라우저 인쇄(`window.print()`)로 저장하게 한다.
 
-### 1.1 디렉토리 및 모듈 구성
+### 1.1 모듈 구성 — `src/lib/pdf/`
 
-PDF 관련 모듈은 전부 `src/lib/pdf/` 디렉토리에 모여 있다:
-*   `src/lib/pdf/pdfStyles.ts`: 공통 폰트 설정, CSS 및 데이터 포맷팅 유틸 (`formatDate`, `formatNumber`)
-*   `src/lib/pdf/pdfEngine.ts` · `pdfExport.ts`: 공통 조립/출력 엔진
-*   `src/lib/pdf/{domain}PdfExport.ts`: 도메인별 전용 PDF 파일 (예: `dailyLogPdfExport.ts`, `maintenancePdfExport.ts`)
+| 파일 | 역할 |
+|---|---|
+| `src/lib/pdf/surveyReportPdf.ts` | 재물조사 결과 보고서(A4 세로, 표 여러 개). `printWhenImagesReady`도 여기 있다 |
+| `src/lib/pdf/disposalPdf.ts` | 불용 결정 서류(A4 세로 3쪽, 사진 포함) |
+| `src/lib/pdf/pdfEngine.ts` | 결재란(`buildApprovalHtml`)과 **표 하나짜리 가로 보고서** 엔진(`printPdfReport` — 지금 쓰는 화면은 없다) |
+| `src/lib/pdf/pageFit.ts` | 실제 행 높이를 재서 장을 나누는 도구(`printPdfReport`가 쓴다) |
+| `src/lib/pdf/pdfStyles.ts` | `escapeHtml`·`formatDate`·`formatNumber` |
 
-### 1.2 주요 구현 패턴 및 함수 구조
-1.  **용지 사양**: A4 가로 기준 1페이지 행 수(`ROWS_PER_PAGE`)를 설정합니다(보통 19 ~ 25행).
-    *   ⚠️ **셀이 줄바꿈되는 표에는 고정 행 수를 쓰지 마세요.** `td`의 `height`는 *최소* 높이라서 목적지 주소처럼 긴 값이 오면 행이 2~3줄로 자랍니다. 고정 분할한 묶음이 용지 한 장을 넘기면 뒤쪽 행이 **제목도 머리글도 없는 다음 장**으로 밀립니다(21건이 용지 3장으로 나갔던 실제 사례).
-    *   운행일지(`pdfExport.ts`)는 [`pageFit.ts`](../../../src/lib/pdf/pageFit.ts)로 **실제 행 높이를 재서** 나눕니다 — 전체 행을 담은 측정용 문서를 인쇄 폭(277mm)과 같은 숨은 iframe에 그려 행별 높이를 재고, 남은 높이만큼만 담습니다. 측정이 불가능한 환경에서는 고정 행 수로 되돌아갑니다.
-    *   새 출력물의 표에 자유 입력 텍스트 열(목적지·비고 등)이 있으면 같은 방식을 쓰세요. 열이 전부 짧은 고정 폭(날짜·금액 등)이면 고정 행 수로 충분합니다.
-2.  **결재란 공통 구현**: 모든 출력물 우측 상단에 결재란 테이블을 자동 삽입합니다.
-3.  **데이터 패딩**: 데이터가 부족한 페이지는 레이아웃 깨짐을 방지하기 위해 빈 행(`&nbsp;`)으로 채웁니다. 실측 분할에서는 빈 행 수도 남은 높이에서 계산합니다(빈 행을 채워 용지를 넘기면 같은 문제가 재발합니다).
+새 출력물은 성격이 가까운 실물(`surveyReportPdf.ts`·`disposalPdf.ts`)을 본떠 만든다.
 
-```typescript
-// 1. 데이터 인터페이스 정의
-interface PdfEntry {
-    date: string;
-    vehicleName: string;
-    purpose: string;
-    distance: number;
-}
-
-// 2. 메인 다운로드 함수
-export function downloadVehiclePdf(
-    records: PdfEntry[],
-    options: { orgName?: string; approvalLine?: { title: string }[]; onError?: (msg: string) => void } = {}
-) {
-    if (!records || records.length === 0) return;
-    
-    // 데이터 정렬 & 페이지 분할
-    const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date));
-    const pages: PdfEntry[][] = [];
-    for (let i = 0; i < sorted.length; i += ROWS_PER_PAGE) {
-        pages.push(sorted.slice(i, i + ROWS_PER_PAGE));
-    }
-    
-    // HTML 조립 및 새 윈도우 인쇄
-    const htmlContent = buildPdfHtml(pages, options);
-    const printWindow = window.open('', '_blank', 'width=1100,height=800');
-    if (!printWindow) {
-        // alert() 금지(D1~D3) — §3.1처럼 onError 콜백으로 UI에 위임한다 (실제 코드: pdfEngine.ts)
-        options.onError?.('팝업이 차단되었습니다. 팝업 허용 후 다시 시도해 주세요.');
-        return;
-    }
-    
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.onload = () => {
-        setTimeout(() => { printWindow.print(); }, 300);
-    };
-}
-```
+### 1.2 지킬 것
+1. **값은 모두 `escapeHtml`을 거친다.** 사용자가 적은 글이 새 창의 HTML로 들어간다.
+2. **표가 장을 넘을 때** — 여러 표가 이어지는 문서는 `thead { display: table-header-group }`으로 머리글을 다음 장에 다시 찍고, `tr { break-inside: avoid }`로 행이 쪼개지지 않게 한다. **셀이 줄바꿈되는 표를 고정 행 수로 나누지 않는다** — `td`의 `height`는 *최소* 높이라 긴 값이 오면 뒤쪽 행이 제목 없는 다음 장으로 밀린다. 장마다 양식을 맞춰야 하면 `pageFit.ts`로 높이를 잰다.
+3. **그림이 있으면 다 받은 뒤 인쇄한다** — `printWhenImagesReady`를 쓴다.
+4. **팝업 차단** — `window.open`이 `null`이면 실패를 돌려주거나 `onError`로 알려 화면이 토스트를 띄우게 한다(`alert()` 금지).
+5. **반출 기록** — 개인정보가 든 출력물은 `src/lib/audit/recordExport.ts`의 `recordExport`로 접속기록에 남긴다. 인쇄 창이 실제로 열린 뒤에 부른다.
+6. HTML을 만드는 함수(`build…Html`)를 따로 export해 단위 테스트에서 내용을 확인한다.
 
 ---
 
@@ -79,13 +44,13 @@ export function downloadVehiclePdf(
 
 ### 2.2 구현 5단계 및 예시 코드
 ```typescript
-export async function downloadDriveLogsExcel(
-    records: any[],
-    filename = '운행일지',
+export async function downloadAssetsExcel(
+    assets: Asset[],
+    filename = '재물목록',
     { onError }: { onError?: (msg: string) => void } = {}
 ) {
     // 1단계: 데이터 체크
-    if (!records || records.length === 0) {
+    if (assets.length === 0) {
         onError?.('다운로드할 데이터가 없습니다.');
         return;
     }
@@ -94,22 +59,18 @@ export async function downloadDriveLogsExcel(
     const XLSX = await import('xlsx');
 
     // 3단계: 사용자 친화적인 한글 헤더 매핑
-    const rows = records.map(rec => ({
-        '일자': rec.date,
-        '차량번호': rec.vehicleNumber,
-        '운행전km': rec.startKm,
-        '운행후km': rec.endKm,
-        '목적': rec.purpose
+    const rows = assets.map(a => ({
+        '관리번호': a.code,
+        '품명': a.name,
+        '상태': a.status,
     }));
 
     // 4단계: 워크시트 생성 및 열 너비(wch) 지정
     const ws = XLSX.utils.json_to_sheet(rows);
     ws['!cols'] = [
-        { wch: 12 }, // 일자
-        { wch: 15 }, // 차량번호
-        { wch: 12 }, // 운행전km
-        { wch: 12 }, // 운행후km
-        { wch: 25 }  // 목적
+        { wch: 18 }, // 관리번호
+        { wch: 25 }, // 품명
+        { wch: 10 }  // 상태
     ];
 
     // 5단계: 워크북 생성 및 파일 쓰기
@@ -124,4 +85,4 @@ export async function downloadDriveLogsExcel(
 ## 3. 핵심 아키텍처 규칙
 
 1.  **팝업 및 다운로드 에러 처리**: 브라우저 보안으로 인해 `window.open`이나 파일 저장이 차단되는 상황을 대비해 `onError` 콜백을 넘겨 UI에서 `useToast` 또는 Toast 팝업을 통해 대응해야 합니다.
-2.  **날짜 형식 통일**: 출력 파일명이나 본문 데이터 표기 시 항상 `dateUtils.ts` 또는 `pdfStyles`의 `formatDate`를 호출해 일관성 있는 날짜 표기 형식(`YYYY-MM-DD HH:mm`)을 갖춰야 합니다.
+2.  **날짜 형식 통일**: 출력 파일명이나 본문 데이터 표기 시 항상 `src/lib/dateUtils.ts` 또는 `src/lib/pdf/pdfStyles.ts`의 `formatDate`를 호출해 일관성 있는 날짜 표기 형식(`YYYY-MM-DD HH:mm`)을 갖춰야 합니다.
