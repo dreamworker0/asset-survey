@@ -72,10 +72,7 @@ function isDeployAuditLog(body: string): boolean {
  * 로그(예: Remote Config NOT_FOUND → 기본값 사용)까지 에러로 오분류한다.
  */
 export function summarizeLogs(raw: string): HealthReport {
-    // \r까지 함께 끊는다. Windows의 firebase CLI는 CRLF로 내보내는데, 줄 끝에 \r이 남으면
-    // 아래 정규식의 `$` 앵커가 걸려 **한 줄도 파싱되지 않는다**. 그러면 이 리포트는 조용히
-    // "에러 없음"을 출력한다 — 감시기가 fail-open으로 도는 최악의 모양이다.
-    const lines = raw.split(/\r?\n/).filter(Boolean);
+    const lines = splitLogLines(raw);
 
     const report: HealthReport = {
         parsed: 0,
@@ -146,6 +143,18 @@ export function summarizeLogs(raw: string): HealthReport {
     return report;
 }
 
+/**
+ * CLI 출력을 로그 줄 배열로 나눈다. 집계(summarizeLogs)와 판정 가드(render)가 **같은 줄**을
+ * 보도록 이 함수 하나만 쓴다.
+ *
+ * \r까지 함께 끊는다. Windows의 firebase CLI는 CRLF로 내보내는데, 줄 끝에 \r이 남으면
+ * 파싱 정규식의 `$` 앵커가 걸려 **한 줄도 파싱되지 않는다**. 그러면 이 리포트는 조용히
+ * "에러 없음"을 출력한다 — 감시기가 fail-open으로 도는 최악의 모양이다.
+ */
+export function splitLogLines(raw: string): string[] {
+    return raw.split(/\r?\n/).filter(Boolean);
+}
+
 /** ERROR 한 줄의 출처를 가른다 (위 ErrorKind 주석 참고) */
 export function classifyError(body: string): ErrorKind {
     if (isDeployAuditLog(body)) return 'deploy';
@@ -161,6 +170,17 @@ export function classifyError(body: string): ErrorKind {
  */
 export function isEmptyLogNotice(lines: string[]): boolean {
     return lines.length > 0 && lines.every((l) => /^\s*No log entries found\.?\s*$/i.test(l));
+}
+
+/**
+ * CLI 원문 출력 → 집계 → 출력·판정. main()은 이것만 부르고, 테스트도 같은 경로를 탄다.
+ *
+ * 예전 main()은 render에 줄 **배열** 대신 줄 수(숫자)를 넘겨 `rawLines.length`가 undefined가
+ * 됐다. 그 바람에 "한 줄도 해석 못 함" 가드와 "로그 없음" 안내가 함께 꺼져 있었다
+ * (2026-12-05 발견). scripts/는 tsc 검사 범위 밖이라 타입 오류로 잡히지 않았다.
+ */
+export function reportLogs(raw: string): void {
+    render(summarizeLogs(raw), splitLogLines(raw));
 }
 
 function render(report: HealthReport, rawLines: string[]): void {
@@ -261,7 +281,7 @@ function main(): void {
             `firebase functions:log --lines ${LOG_LINES}`,
             { encoding: 'utf-8', timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] }
         );
-        render(summarizeLogs(logs), logs.split('\n').filter(Boolean).length);
+        reportLogs(logs);
     } catch (err: unknown) {
         // 형식 변경은 막으면서 조회 실패는 통과시키던 것을 맞춘다 — 인증 만료·네트워크
         // 장애가 훨씬 흔한데, 그때 "확인하지 못함"이 조용히 성공으로 읽혔다.
