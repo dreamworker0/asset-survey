@@ -8,18 +8,18 @@ Firebase Firestore 문서 읽기(Reads) 건수에 따라 비용과 응답 속도
 
 **❌ Bad (Before)**
 ```typescript
-// 전체 데이터를 다 가져온 후 최근 1주일 데이터만 필터링 -> 모든 문서 읽음
-const snap = await getDocs(collection(db, 'reservations'));
-const activeReservations = snap.docs.filter(doc => doc.data().date >= oneWeekAgo);
+// 기관의 스캔을 다 가져온 후 한 회차만 필터링 -> 지난 회차까지 모두 읽음
+const snap = await getDocs(query(collection(db, 'scans'), where('organizationId', '==', orgId)));
+const current = snap.docs.filter(doc => doc.data().surveyId === surveyId);
 ```
 
 **✅ Good (After)**
 ```typescript
-// 서버 측에서 1주일치만 질의하여 가져옴
+// 서버 측에서 해당 회차만 질의하여 가져옴 (organizationId 조건은 항상 필수)
 const q = query(
-  collection(db, 'reservations'),
-  where('date', '>=', oneWeekAgoStr),
-  where('date', '<=', todayStr)
+  collection(db, 'scans'),
+  where('organizationId', '==', orgId),
+  where('surveyId', '==', surveyId)
 );
 const snap = await getDocs(q);
 ```
@@ -29,21 +29,16 @@ const snap = await getDocs(q);
 무한정 커버리지를 가진 쿼리는 작성하지 마십시오.
 
 ## 3. 일괄 작업 시 배치(Batch) 활용
-여러 개의 문서(예: 동일 날짜의 반복 예약)를 다루거나 관련 문서를 동시에 수정/삭제할 경우 `Promise.all` + 개별 다수 호출을 피하고, `writeBatch`를 사용하여 원자성과 네트워크 통신 최적화를 도모합니다.
+여러 개의 문서(예: 공간 여러 개의 순서 바꾸기)를 다루거나 관련 문서를 동시에 수정/삭제할 경우 `Promise.all` + 개별 다수 호출을 피하고, `writeBatch`를 사용하여 원자성과 네트워크 통신 최적화를 도모합니다.
 
 ```typescript
 import { writeBatch, doc } from 'firebase/firestore';
 import { db } from '../firebase';
 
-export async function deleteReservations(ids: string[]) {
-  const batch = writeBatch(db);
-  ids.forEach(id => {
-    const docRef = doc(db, 'reservations', id);
-    batch.delete(docRef);
-  });
-  
-  // 한 번의 네트워크 요청으로 모두 처리 (비용/속도 이점)
-  await batch.commit(); 
+export async function deleteItems(collectionName: string, ids: string[]) {
+  const batch = writeBatch(db); // 한 배치는 최대 500건 — 넘으면 나눠 커밋한다
+  ids.forEach(id => batch.delete(doc(db, collectionName, id)));
+  await batch.commit(); // 한 번의 요청으로 모두 성공하거나 모두 실패한다
 }
 ```
 

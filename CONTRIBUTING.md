@@ -52,11 +52,11 @@ npx playwright install chromium webkit
 
 | 대상 | 규칙 | 예시 |
 |------|------|------|
-| React 컴포넌트 | PascalCase + `.tsx` | `DriveLogForm.tsx` |
-| 커스텀 훅 | camelCase + `use` 접두사 + `.ts` | `useDriveLogForm.ts` |
-| 유틸/서비스 | camelCase + `.ts` | `firestore.ts`, `tmap.ts` |
+| React 컴포넌트 | PascalCase + `.tsx` | `AssetForm.tsx` |
+| 커스텀 훅 | camelCase + `use` 접두사 + `.ts` | `useAssetForm.ts` |
+| 유틸/서비스 | camelCase + `.ts` | `dateUtils.ts`, `excelExport.ts` |
 | 테스트 | 원본명 + `.test.tsx` / `.test.ts` | `useToast.test.tsx` |
-| Cloud Functions | camelCase + `.ts` | `ocrDashboard.ts` |
+| Cloud Functions | camelCase + `.ts` | `ocrDocument.ts` |
 
 ### 컴포넌트 구조
 
@@ -84,7 +84,7 @@ export default function MyComponent() {
 
 - 비즈니스 로직은 **커스텀 훅**으로 분리 (`hooks/` 디렉토리)
 - 컴포넌트는 UI 렌더링에만 집중
-- 예시: `MonthlyReport.jsx` → `useMonthlyReport.js`로 데이터 로직 분리
+- 예시: `SurveyReport.tsx` → `useSurveyReport.ts`로 데이터 로직 분리
 
 ### 스타일링
 
@@ -111,7 +111,7 @@ export default function MyComponent() {
 <타입>: <간결한 설명>
 
 feat: 조사 회차 마감 알림 추가
-fix: 예약 시간 겹침 검사 오류 수정
+fix: 중복 스캔 판정 오류 수정
 docs: README.md 환경변수 설명 보강
 style: 다크 모드 폼 색상 수정
 refactor: MonthlyReport 컴포넌트 분리

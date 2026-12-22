@@ -59,17 +59,17 @@ match /collectionName/{docId} {
 
 > ⚠️ **update에는 반드시 organizationId 불변 조건을 붙인다.** `belongsToMyOrg()`는 **기존** 문서(`resource.data`)만
 > 보므로, 그것만으로는 내 기관 문서의 `organizationId`를 남의 기관 값으로 바꾸는 쓰기가 통과한다. 실제 규칙의
-> 모든 기관 컬렉션(vehicles·driveLogs·reservations·fuelLogs·hipassCharges·maintenanceRecords·hipassCards)이 이 조건을 갖고 있다.
+> 기관 컬렉션(spaces·teams·buildings·assets 등)이 이 조건을 갖고 있다. 새 컬렉션도 똑같이 붙인다.
 >
-> ⚠️ **서버가 소유한 값(누적 km·하이패스 잔액 등)에 구성원 쓰기 분기를 열지 않는다.** "증가만 허용" 같은 조건으로도
-> 상한 없는·기록 없는 조작은 막지 못한다 — 차량 `currentKm`과 카드 `balance`가 그래서 닫혔다(Phase 227, 2026-10-14 감사).
+> ⚠️ **서버가 소유한 값(집계·누적값 등)에 구성원 쓰기 분기를 열지 않는다.** "증가만 허용" 같은 조건으로도
+> 상한 없는·기록 없는 조작은 막지 못한다 — 차량운행일지의 누적 km·카드 잔액이 그래서 닫혔다(2026-10-14 감사).
 
 ### 2.1 패턴별 선택 가이드
 
 | 시나리오 | read | create | update | delete |
 |---------|------|--------|--------|--------|
-| 기관 공용 데이터 (차량, 예약 등) | `belongsToMyOrg()` | `newBelongsToMyOrg()` | `belongsToMyOrg()` **+ organizationId 불변** | `isSuperAdmin()` |
-| 관리자만 관리 (정비기록 등) | `belongsToMyOrg()` | `newBelongsToMyOrg() && isOrgAdmin(...)` | `isOrgAdmin(...)` **+ organizationId 불변** | `isOrgAdmin(...)` |
+| 기관 공용 데이터 (구성원이 함께 쓰는 기록) | `belongsToMyOrg()` | `newBelongsToMyOrg()` | `belongsToMyOrg()` **+ organizationId 불변** | `isSuperAdmin()` |
+| 관리자만 관리 (공간·팀 등) | `belongsToMyOrg()` | `newBelongsToMyOrg() && isOrgAdmin(...)` | `isOrgAdmin(...)` **+ organizationId 불변** | `isOrgAdmin(...)` |
 | 개인 데이터 (즐겨찾기 등) | `resource.data.userId == request.auth.uid` | `request.resource.data.userId == request.auth.uid` | 소유자만 | 소유자만 |
 | 시스템 데이터 | `isSignedIn()` | `false` | `false` | `false` |
 

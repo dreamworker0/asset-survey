@@ -1,11 +1,11 @@
 ---
 name: gemini-ocr-integration
-description: Gemini 3.1 Flash Lite API를 사용한 계기판 OCR 및 증빙 서류 AI 판별 연동 패턴 가이드
+description: Gemini 3.1 Flash Lite API를 사용한 비영리 증빙 서류 OCR·판별과 도움말 AI 연동 패턴 가이드
 ---
 
 # 🤖 Gemini OCR & AI 분석 연동 패턴
 
-이 가이드는 Firebase Cloud Functions 환경에서 Google Gemini 3.1 Flash Lite API를 활용해 차량 계기판 이미지(누적 주행거리 km, 배터리 잔량 추출) 및 비영리단체 고유번호증 등 증빙 서류를 서버사이드에서 분석하는 표준 구현 패턴을 정의합니다.
+이 가이드는 Firebase Cloud Functions 환경에서 Google Gemini 3.1 Flash Lite API를 활용해 비영리단체 고유번호증 등 증빙 서류를 서버사이드에서 분석하는(실물: `functions/src/services/orgDocument/documentScreen.ts`) 표준 구현 패턴을 정의합니다.
 
 ---
 
@@ -34,7 +34,7 @@ const imageInput = {
     data: "iVBORw0KGgoAAAANSUhEUgAA...", // Base64 인코딩 스트링 (데이터 헤더 제거 필수)
 };
 
-const prompt = "이 계기판 이미지에서 누적 주행거리(km)와 배터리 잔량(%)을 찾아내어 추출해줘.";
+const prompt = "이 고유번호증 이미지에서 단체명과 고유번호를 찾아 추출해줘.";
 const resultText = await generateAiContent(prompt, imageInput);
 ```
 
@@ -72,46 +72,30 @@ const parsedData = JSON.parse(result);
 
 ## 3. 유의사항 및 에러 핸들링
 
-1.  **할당량 초과 핸들링**: Gemini API는 호출당 쿼터 제한이 발생할 수 있습니다. 호출 시 반드시 `try-catch` 블록으로 래핑하고, Sentry에 에러를 로깅하되 사용자에게는 정제된 에러 메시지를 제공합니다.
-2.  **민감 정보 보안**: `GEMINI_API_KEY`는 코드 내 하드코딩을 절대 금지하며, Firebase Functions Parameters인 `defineString` 또는 `functions/.env` 환경변수를 통해서만 주입되도록 합니다.
+1.  **할당량 초과 핸들링**: Gemini API는 호출당 쿼터 제한이 발생할 수 있습니다. 호출 시 반드시 `try-catch` 블록으로 래핑하고, `captureError`·`log`로 기록하되 사용자에게는 정제된 에러 메시지를 제공합니다.
+2.  **민감 정보 보안**: `GEMINI_API_KEY`는 코드 내 하드코딩을 절대 금지하며, Secret Manager(`defineSecret`, `functions/src/core/params.ts`)로만 주입합니다. 이 키를 읽는 함수는 옵션에 `secrets: [GEMINI_API_KEY]`를 선언합니다. `defineString`·`functions/.env` 평문은 쓰지 않습니다.
+    *   프롬프트에 넣는 사용자 입력은 `sanitizePromptValue`(`functions/src/utils/helpers.ts`)를 거칩니다.
 3.  **이미지 크기 최적화**: 너무 해상도가 큰 이미지는 API 호출 시 지연 시간(Latency)을 늘리고 타임아웃을 유발할 수 있으므로, 프론트엔드단에서 가급적 리사이징(예: 최대 1200px 너비)하여 업로드하도록 권장합니다.
 
 ---
 
-## 4. 테스트 모킹 가이드 (Vitest)
+## 4. 테스트 모킹 가이드 (Jest)
 
-단위 테스트를 실행할 때 실제 Gemini API 호출이 발생하지 않도록 모킹해야 합니다. `vi.mock`을 이용하여 `generateAiContent`의 반환값을 시뮬레이션합니다.
+Functions 테스트는 **Jest**다(프런트의 Vitest와 다르다). 실제 Gemini API를 부르지 않도록 `core/gemini`를 모킹한다.
+실물은 `functions/src/__tests__/ocrDocument.test.ts`를 본뜬다.
 
 ```typescript
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ocrDashboardHandler } from "./ocrDashboard";
-
-// gemini core 모듈 모킹
-vi.mock("../../core/gemini", () => ({
-    generateAiContent: vi.fn(),
-    getGeminiClient: vi.fn()
+const mockGenerateAiContent = jest.fn();
+jest.mock('../core/gemini', () => ({
+    generateAiContent: (...args: unknown[]) => mockGenerateAiContent(...args),
 }));
 
-import { generateAiContent } from "../../core/gemini";
-
-describe("ocrDashboard 핸들러 테스트", () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it("올바른 계기판 이미지 분석 시 JSON 객체를 파싱하여 반환해야 한다", async () => {
-        // Mock 반환값 설정
-        const mockResponse = JSON.stringify({
-            accumulatedKm: 12345,
-            batteryPercent: 88
-        });
-        vi.mocked(generateAiContent).mockResolvedValue(mockResponse);
-
-        const result = await ocrDashboardHandler({ imageBase64: "test-base64" });
-
-        expect(result.accumulatedKm).toBe(12345);
-        expect(result.batteryPercent).toBe(88);
-        expect(generateAiContent).toHaveBeenCalledTimes(1);
-    });
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockGenerateAiContent.mockResolvedValue(
+        '{"documentType": "고유번호증", "uniqueNumber": "123-82-45678", "extractedName": "행복복지관", "nameMatch": true}',
+    );
 });
 ```
+
+응답 모양뿐 아니라 **한도 초과·경로 조작·크기 초과가 Gemini 호출 앞에서 막히는지**(`mockGenerateAiContent`가 불리지 않는지)도 확인한다.

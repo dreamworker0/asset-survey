@@ -125,18 +125,18 @@ vi.mock('../../hooks/useToast', () => ({
 Hook 내부의 `useEffect`가 호출하는 비동기 함수가 mock되지 않으면, Promise가 영원히 미결(pending) 상태로 남는다.
 
 ```ts
-// ❌ BAD — getVehicleEndKmBefore가 mock에 없음 → Promise 미결 → 타임아웃
+// ❌ BAD — getAssetHistory가 mock에 없음 → Promise 미결 → 타임아웃
 vi.mock('../../lib/firestore', () => ({
-    getVehicles: vi.fn(),
-    getLastVehicleEndKm: vi.fn(),
-    // getVehicleEndKmBefore 누락!
+    getAsset: vi.fn(),
+    getAssetAccounting: vi.fn(),
+    // getAssetHistory 누락!
 }));
 
 // ✅ GOOD — useEffect가 호출할 수 있는 모든 함수를 mock
 vi.mock('../../lib/firestore', () => ({
-    getVehicles: vi.fn(),
-    getLastVehicleEndKm: vi.fn(),
-    getVehicleEndKmBefore: vi.fn().mockResolvedValue(null),
+    getAsset: vi.fn(),
+    getAssetAccounting: vi.fn(),
+    getAssetHistory: vi.fn().mockResolvedValue([]),
 }));
 ```
 
@@ -174,7 +174,7 @@ useEffect(() => {
 
 - `Object.defineProperty(window, 'location', …)`·`delete window.location`·`document` 재정의 → `Cannot redefine property`. URL은 `window.history.replaceState`로 바꾸고, 이동·새로고침은 그 호출을 감싼 모듈을 `vi.mock`한다.
 - 저장소(fake-indexeddb)가 돌려준 값에 `instanceof Date` 등 — 바깥 영역 객체라 거짓이 된다.
-- **실제 Firestore 접속**(목 없이 `lib/firebase`의 db로 조회) — 늦게 온 gRPC 응답이 다음 파일에서 `process is not defined`로 터지고 워커가 죽을 수 있다. 원래도 테스트가 Google 서버에 접속해서는 안 된다. 테스트 대상이 **간접으로** 부르는 모듈도 본다 — `useAnalytics`는 `lib/holidayApi`의 `getDoc`로 접속하고 있었다. App Check(`firebase/app-check`)는 `setup.ts`가 전역으로 비워 둔다.
+- **실제 Firestore 접속**(목 없이 `lib/firebase`의 db로 조회) — 늦게 온 gRPC 응답이 다음 파일에서 `process is not defined`로 터지고 워커가 죽을 수 있다. 원래도 테스트가 Google 서버에 접속해서는 안 된다. 테스트 대상이 **간접으로** 부르는 모듈도 본다. App Check(`firebase/app-check`)는 `setup.ts`가 전역으로 비워 둔다.
 - 이 실수는 `setup.ts`의 **외부 네트워크 가드**가 잡는다 — `net.Socket#connect`를 감싸 루프백(localhost·127.x·::1)·유닉스 소켓이 아닌 연결은 던지고 그 테스트를 실패시키며, 시도한 파일·테스트 이름을 메시지에 남긴다(비동기라 실패한 파일과 다를 수 있다). 가드에 걸리면 목록에 넣지 말고 접속하는 모듈을 목으로 막는다.
 
 목록에 추가하는 것은 마지막 수단이다 — 그 목록은 줄어야 한다.
@@ -183,10 +183,10 @@ useEffect(() => {
 
 ### 순수 단위 테스트 (`*.test.ts`)
 
-Firebase Admin을 mock하여 네트워크 없이 실행:
+Functions 테스트는 **Jest**다(`vi`가 아니라 `jest`). Firebase Admin을 mock하여 네트워크 없이 실행:
 
 ```ts
-vi.mock('firebase-admin/firestore', () => ({
+jest.mock('firebase-admin/firestore', () => ({
     getFirestore: () => mockDb,
 }));
 ```
@@ -223,7 +223,7 @@ import { test, expect } from '@playwright/test';
 test('랜딩 페이지가 정상 로드된다', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('h1')).toBeVisible();
-    await expect(page).toHaveTitle(/차량운행일지/);
+    await expect(page).toHaveTitle(/재물조사/);
 });
 ```
 

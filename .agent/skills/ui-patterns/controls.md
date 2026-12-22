@@ -20,9 +20,9 @@ import Toggle from '../common/Toggle';
 
 // 기본 (primary 색)
 <Toggle
-    label="예약 관리자 승인"               // 옆에 보이는 텍스트 라벨이 없으면 필수 (aria-label)
-    checked={form.requireReservationApproval}
-    onChange={(next) => handleSave(null, { requireReservationApproval: next })}
+    label="알림 받기"               // 옆에 보이는 텍스트 라벨이 없으면 필수 (aria-label)
+    checked={form.notifyEnabled}
+    onChange={(next) => handleSave(null, { notifyEnabled: next })}
 />
 
 // 반전 값 (숨김 플래그를 표시 토글로 노출)
@@ -32,8 +32,8 @@ import Toggle from '../common/Toggle';
     onChange={(next) => setForm({ ...form, hideApprovalLine: !next })}
 />
 
-// 의미상 다른 색이 필요할 때만 onClassName 지정 (예: 전기차 = emerald)
-<Toggle label="전기차" checked={isElectric} onChange={setIsElectric} onClassName="bg-emerald-500" />
+// 의미상 다른 색이 필요할 때만 onClassName 지정 (허용 토큰 안에서 고른다)
+<Toggle label="숨긴 항목 보기" checked={showHidden} onChange={setShowHidden} onClassName="bg-amber-500" />
 
 // 인자 없는 토글 핸들러도 그대로 연결 가능 (() => void 는 (next) => void 에 할당 가능)
 <Toggle label="다크 모드" checked={isDark} onChange={toggleTheme} />

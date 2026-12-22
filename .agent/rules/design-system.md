@@ -106,7 +106,7 @@ description: 재물조사 앱 디자인 시스템 규칙. 새 컴포넌트를 �
 ```
 glass-card     — 기본 솔리드 카드: 흰 배경 + 선명한 1px 보더 + 미세 그림자 + rounded-2xl (다크: surface-900 + surface-800 보더)
 glass-card p-5 — 일반 콘텐츠 카드 (padding 5)
-glass-card p-4 — 콤팩트 카드 (예약·스캔 현황 등)
+glass-card p-4 — 콤팩트 카드 (스캔 현황 등)
 ```
 - **빈 상태 (Empty State)**: `glass-card p-8 text-center` + 아이콘 컨테이너(`w-12 h-12 rounded-2xl`) + 설명 텍스트
 - **리스트 아이템**: `glass-card p-4 hover:shadow-glass-lg transition-all`
@@ -182,7 +182,6 @@ badge-neutral  — 중립 (회색)
 ### 4.3 그리드
 - **통계 카드**: `grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4`
 - **달력 + 사이드 패널**: `grid grid-cols-1 lg:grid-cols-3 gap-6` (달력 2칸, 패널 1칸)
-- **차량 선택**: `grid grid-cols-3 gap-1.5`
 - **시간 입력 2칸**: `grid grid-cols-2 gap-2`
 
 ---

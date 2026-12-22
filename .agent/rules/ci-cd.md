@@ -1,10 +1,10 @@
 ---
-description: 차량운행일지 GitHub Actions 기반 CI/CD 파이프라인 규칙 및 배포 시나리오별 지침
+description: GitHub Actions 기반 CI/CD 파이프라인 규칙 및 배포 시나리오별 지침
 ---
 
 # 🚀 CI/CD 파이프라인 규칙
 
-이 문서는 차량운행일지 프로젝트의 GitHub Actions 워크플로우를 다룰 때 에이전트와 개발자가 준수해야 할 규칙이다.
+이 문서는 이 저장소의 GitHub Actions 워크플로우를 다룰 때 에이전트와 개발자가 준수해야 할 규칙이다.
 
 ---
 
@@ -150,8 +150,8 @@ Actions 화면이 비어 있는 것이 정상이고, 배포를 기다리면 오�
 ## 2. 배포 및 의존성 환경
 
 ### 2.1 Node.js 버전 고정
-- **모든 환경(로컬, CI)에서 Node.js 22를 고정 사용한다.**
-- Node 24 이상 버전에서는 Rollup 메모리 초과/스택 오버플로우 등의 빌드 에러가 보고되었으므로 절대 사용하지 않는다.
+- **모든 환경(로컬, CI)에서 Node.js 24를 고정 사용한다.** (2026-12-05 22에서 올림)
+- 차량운행일지에서는 Node 24로 Rollup 빌드가 실패했지만 이 저장소에서는 통과한다. 그 기록을 근거로 22로 되돌리지 않는다.
 - 로컬 스크립트 실행 시 `fnm use 24` 명령어를 항상 동반한다.
 
 ### 2.2 Cloud Functions 빌드 최적화
@@ -166,8 +166,9 @@ Cloud Build에서의 2차 불필요한 빌드를 방지하기 위해 다음 설�
 
 ### 2.4 머지는 GitHub 자동 머지로 — 연속 배포는 Deploy 워크플로가 막는다
 - 2026-10-29부터 저장소의 **Allow auto-merge**를 켰다. PR을 연 뒤 `gh pr merge <번호> --auto --squash`를 걸어 두면
-  필수 검사(`ci`·`e2e`·`functions-tests`·`security-audit`)가 초록이 되는 순간 GitHub가 squash 머지한다.
+  필수 검사(`ci`·`e2e`·`security-audit`)가 초록이 되는 순간 GitHub가 squash 머지한다.
   에이전트가 CI를 지켜보다가 머지할 필요가 없다. 사용자가 직접 판단하겠다고 한 PR에만 걸지 않는다.
+  **`functions-tests`는 필수 검사 목록에 없다**(2026-12 확인) — 빨간 채로도 자동 머지되므로 서버 함수를 고친 PR은 이 잡의 결과를 따로 본다.
 - master 머지(= 푸시)마다 Deploy가 **함수 전체**를 갱신한다. 배포가 연달아 돌면 Cloud Functions API
   한도(`Quota Exceeded`)에 걸려 일부 함수 갱신이 실패하고, **그 Deploy의 Hosting 단계가 실행되지 않는다**
   (2026-10-01 실제 발생 — 사용자가 Discord·화면으로 먼저 발견, Phase 235). 예전에는 사람이 "앞 Deploy 확인 뒤 다음 머지"로
@@ -205,4 +206,4 @@ Dependabot이 생성한 PR은 저장소의 Repository Secrets에 직접 접근�
 | 보관 | `actions/upload-artifact`로 `sourcemaps-<SHA>`(90일). 배포가 실패하면 앞 스텝에서 멈춰 보관하지 않는다 |
 | 풀이 | 아티팩트를 받아 `npm run symbolicate -- <폴더> <스택 파일>` ([scripts/symbolicate.ts](../../scripts/symbolicate.ts)) |
 
-소스맵은 `firebase.json`의 `hosting.ignore`가 `**/*.map`을 제외해 **프로덕션에 배포되지 않는다**. 저장소에 남은 `SENTRY_AUTH_TOKEN` 시크릿·`SENTRY_*` 변수는 더 이상 읽지 않으니 지워도 된다.
+소스맵은 `firebase.json`의 `hosting.ignore`가 `**/*.map`을 제외해 **프로덕션에 배포되지 않는다**.

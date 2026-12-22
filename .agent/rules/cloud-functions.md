@@ -24,9 +24,9 @@ description: Cloud Functions 코딩 컨벤션. functions/ 디렉터리의 코드
 
 ### 2.1 모듈 분리 원칙
 
-- **1개 파일 = 1개 기능 영역**: 파일 이름이 기능을 대표 (예: `ocrDocument.ts`, `tmapProxy.ts`)
+- **1개 파일 = 1개 기능 영역**: 파일 이름이 기능을 대표 (예: `ocrDocument.ts`, `joinOrganization.ts`)
 - **index.ts는 등록만**: 비즈니스 로직 없이 `import` + `export` 만 작성
-- **헬퍼 모듈**: 여러 함수에서 공유하는 로직은 별도 파일로 분리 (예: `calendarSync.ts`, `helpers.ts`)
+- **헬퍼 모듈**: 여러 함수에서 공유하는 로직은 별도 파일로 분리 (예: `rateLimit.ts`, `helpers.ts`)
 
 ### 2.2 index.ts 등록 패턴
 
@@ -74,19 +74,19 @@ const db = getFirestore();
 ### 3.3 Firestore 트리거 무한 루프 방지
 
 트리거가 같은 문서를 수정하는 경우 반드시 제어 장치를 둔다:
-- `syncSource` 플래그: 외부 동기화(캘린더 등)로 인한 업데이트를 구별
+- `syncSource` 플래그: 외부 동기화로 인한 업데이트를 구별
 - 변경 필드 비교: `before.data()` vs `after.data()`에서 실제 변경이 있을 때만 동작
 
 ### 3.4 데이터 무결성 및 동시성 제어 활용
 
-- **트랜잭션(Transaction) 필수 적용**: `createReservationSafe` 등 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 데이터 기능(예: 중복 예약 방지, 차량 누적 거리 계산 등)은 반드시 `db.runTransaction` 내부에서 락(Lock)을 획득하고 업데이트 해야 한다.
-- **예외 처리와 Lock**: Transaction 실패나 무한 재시도 시의 회피를 대비하여, 트랜잭션 구문 내부에서 최신 문서를 읽고 조건(잔여 수량, 기 예약 여부 등)을 검증하는 로직을 반드시 포함한다.
+- **트랜잭션(Transaction) 필수 적용**: `rateLimit.ts`의 호출 한도처럼 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 데이터 기능(예: 횟수·잔량 계산, 중복 등록 방지 등)은 반드시 `db.runTransaction` 내부에서 락(Lock)을 획득하고 업데이트 해야 한다.
+- **예외 처리와 Lock**: Transaction 실패나 무한 재시도 시의 회피를 대비하여, 트랜잭션 구문 내부에서 최신 문서를 읽고 조건(잔여 한도, 이미 처리됐는지 등)을 검증하는 로직을 반드시 포함한다.
 
 ---
 
 ### 3.5 되돌릴 수 없는 대량 발송 — 순서와 안전장치
 
-전체 기관 일괄 공지처럼 **되돌릴 수 없는 대량 행위**는 기능보다 "실수하기 어렵게 만드는 것"이 설계의 핵심이다(구현이력 Phase 134).
+전체 기관 일괄 공지처럼 **되돌릴 수 없는 대량 행위**는 기능보다 "실수하기 어렵게 만드는 것"이 설계의 핵심이다.
 
 **순서가 안전장치다.**
 
@@ -129,15 +129,18 @@ try {
 ## 5. 환경변수
 
 ```bash
-# functions/.env (배포 시 자동 적용)
-TMAP_API_KEY=...
-GOOGLE_GENAI_API_KEY=...
+# functions/.env (배포 시 자동 적용) — 비밀이 아닌 값만
+GMAIL_USER=...
+ADMIN_NOTIFICATION_EMAIL=...
 ```
 
 ```ts
 // 사용
-const apiKey = process.env.TMAP_API_KEY;
+const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL;
 ```
+
+비밀값(API 키·비밀번호·토큰)은 `.env`가 아니라 **Secret Manager**에 둔다. 정의는 `functions/src/core/params.ts`의 `defineSecret`이
+단일 원본이고, 그 값을 읽는 함수는 옵션에 `secrets: [...]`를 선언해야 한다.
 
 > ⚠️ `.env` 파일은 `.gitignore`에 등록되어 있다. 새 환경변수 추가 시 팀원에게 공유 필요.
 
@@ -163,21 +166,18 @@ await sendPushToOrg(
 카카오 알림톡은 Cafe24 PHP 프록시를 경유하여 알리고 API로 전송한다.
 
 ```ts
-import { sendApprovalAlimtalk, sendReminderAlimtalk } from "./sendAlimtalk";
+import { sendApprovalAlimtalk } from "./sendAlimtalk";
 
 // 기관 승인 시 알림톡
 await sendApprovalAlimtalk(phoneNumber, inviteCode);
-
-// 미활성 기관 리마인드 알림톡
-await sendReminderAlimtalk(phoneNumber, inviteCode);
 ```
 
 ### 환경변수
 
 ```bash
 # functions/.env
-ALIMTALK_PROXY_URL=https://example.cafe24.com/send_alimtalk_vehicle_drive_log_proxy.php
-ALIMTALK_PROXY_TOKEN=your-api-token
+ALIMTALK_PROXY_URL=https://example.cafe24.com/<프록시 파일>.php
+# ALIMTALK_PROXY_TOKEN은 Secret Manager(defineSecret)
 ```
 
 ### 주의사항

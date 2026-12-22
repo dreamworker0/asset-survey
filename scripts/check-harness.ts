@@ -15,6 +15,8 @@
  * 13. Functions 레퍼런스 카탈로그 ↔ functions/src/index.ts export 정합 + 문서 총계
  * 14. 하네스 문서 본문의 인라인 백틱 경로·워크플로의 tsx/node 실행 대상 실존 — 규칙·스킬이
  *     코드 리팩터를 못 따라가 조용히 낡는 것을 막는다 (Phase 180에서 stale 경로 40여 건이 이 부재로 살아남았다)
+ *     `hooks/useX.ts`처럼 소스 루트를 뺀 짧은 경로도 src/·functions/src/에서 찾는다
+ * 15. 복사해 온 원본 프로젝트의 식별자 — 남의 운영 프로젝트를 고치는 명령이 지침에 남는 것을 막는다
  * 16. .claude/settings.json 훅 배선 실존 + `$CLAUDE_PROJECT_DIR` 기준 호출 — 경로 오타나
  *     상대 경로(다른 폴더에서 실행) 때문에 훅이 조용히 죽는 것을 막는다
  *
@@ -71,6 +73,27 @@ export function extractInlineCodePaths(md: string): string[] {
         out.push(token.replace(/\/+$/, ''));
     }
     return out;
+}
+
+/** 소스 루트(src/ 또는 functions/src/)를 생략하고 적는 짧은 경로의 첫 디렉터리. */
+const SHORT_PATH_ROOTS = /^(?:hooks|components|lib|store|schemas|types|core|handlers|services|utils)\/[\w./-]+\.tsx?$/;
+
+/** 인라인 백틱에서 `hooks/useAuth.tsx`처럼 소스 루트를 뺀 파일 경로를 뽑는다(확장자가 있는 것만). */
+export function extractShortCodePaths(md: string): string[] {
+    const out: string[] = [];
+    for (const m of md.replace(/```[\s\S]*?```/g, '').matchAll(/`([^`\n]+)`/g)) {
+        const token = m[1].trim().replace(/:\d+(?:[-–~:]\d+)?$/, '');
+        if (SHORT_PATH_ROOTS.test(token)) out.push(token);
+    }
+    return out;
+}
+
+/** 이 저장소가 복사해 온 원본(차량운행일지)의 프로젝트 ID·번호. 지침의 명령에 남으면 남의 운영 환경을 고친다. */
+const FOREIGN_PROJECT_IDS = ['vehicle-drive-log', '1066541065552'];
+
+/** 문서에 남은 다른 프로젝트 식별자를 뽑는다. 코드 블록도 본다 — 위험한 것은 실행 명령이다. */
+export function findForeignProjectIds(md: string): string[] {
+    return FOREIGN_PROJECT_IDS.filter((id) => md.includes(id));
 }
 
 /**
@@ -282,6 +305,21 @@ export function runChecks(root: string = ROOT): { findings: Finding[]; checked: 
             if (!existsSync(join(root, token))) {
                 err(rel.replace(/\\/g, '/'), `본문이 가리키는 경로가 존재하지 않음: \`${token}\` — 리팩터를 따라가지 못한 서술이거나 오타`);
             }
+        }
+    }
+
+    // 14(이어서). 소스 루트를 뺀 짧은 경로 + 15. 다른 프로젝트 식별자
+    checked++;
+    for (const rel of mdFiles) {
+        const content = read(rel);
+        const file = rel.replace(/\\/g, '/');
+        for (const token of extractShortCodePaths(content)) {
+            if (!existsSync(join(root, 'src', token)) && !existsSync(join(root, 'functions', 'src', token))) {
+                err(file, `본문이 가리키는 파일이 src/·functions/src/ 어디에도 없음: \`${token}\``);
+            }
+        }
+        for (const id of findForeignProjectIds(content)) {
+            err(file, `다른 프로젝트의 식별자가 남아 있음: ${id} — 그대로 실행하면 남의 운영 환경을 고친다. 이 저장소 값으로 바꿀 것`);
         }
     }
 

@@ -1,6 +1,6 @@
 # 이메일 알림 추가 패턴
 
-차량운행일지 시스템에서는 기관 가입 승인/거절 통보, 관리자 피드백 응답 등에서 이메일 발송 기능을 활용합니다. 이메일 전송 로직을 추가할 때 이 패턴을 준수합니다.
+재물조사 시스템에서는 기관 가입 승인/거절 통보, 관리자 피드백 응답 등에서 이메일 발송 기능을 활용합니다. 이메일 전송 로직을 추가할 때 이 패턴을 준수합니다.
 
 ## 1. 라이브러리 선택 기준
 
@@ -16,7 +16,7 @@ import { createGmailTransporter, isGmailConfigured, systemMailFrom } from "../..
 if (isGmailConfigured()) {
     const transporter = createGmailTransporter();
     await transporter.sendMail({
-        from: systemMailFrom(),           // "차량운행일지 시스템" <GMAIL_USER>
+        from: systemMailFrom(),           // "재물조사 시스템" <GMAIL_USER>
         to: 'target@example.com',
         subject: '이메일 제목',
         text: '텍스트 본문',
